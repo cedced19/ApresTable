@@ -2,14 +2,18 @@
 // not received yet. Everything is written to localStorage right away, so
 // nothing is lost if the phone closes the app or has no network.
 
-import { addDays, monthGrid } from "../shared/days.ts";
+import type { SuggestionSettings, User } from "../shared/api.ts";
+import { addDays, localDay, monthGrid } from "../shared/days.ts";
 import type { DayEvent } from "../shared/events.ts";
 import type { Habits } from "../shared/habits.ts";
 import { emptyMeal, isEmpty, isSnack, type Meal, type MealContent, type MealPatch, type Slot, type SnackSlot } from "../shared/meals.ts";
 import { ApiError, getNoted, patchMeal, removeEvent, saveEvent, Unreachable } from "./api.ts";
+import type { PastMeal } from "./suggestions.ts";
 
 const SEND_DELAY = 600;
 const RETRY_DELAY = 20_000;
+/** In days: what the suggestions are based on. */
+const PAST = 120;
 
 export type Status = "idle" | "saving" | "saved" | "local" | "refused";
 
@@ -17,7 +21,7 @@ type Key = `${string}/${Slot}`;
 interface Stored {
   meals: Record<Key, MealContent>;
   pending: Record<Key, MealPatch>;
-  /** Symptoms and stools, by id. */
+  /** Symptoms, stools and medication, by id. */
   events: Record<string, DayEvent>;
   /** Those to save, and null for those to delete. */
   pendingEvents: Record<string, DayEvent | null>;
@@ -32,6 +36,9 @@ const UNSENT: (keyof Stored)[] = ["pending", "pendingEvents"];
 export class Store {
   status: Status = "idle";
   habits: Habits;
+  suggestions: SuggestionSettings;
+  /** Changes each time something is received, so that suggestions follow. */
+  received = 0;
   /** Called after every change. */
   onChange = () => {};
 
@@ -48,11 +55,13 @@ export class Store {
    */
   #memory: Partial<Stored> = {};
   #snacksByDay: Map<string, SnackSlot[]> | null = null;
+  #hasPast = false;
   #onStorage = () => this.#forget();
 
   /** Each account has its own data, in case several people share a device. */
-  constructor(email: string, habits: Habits) {
+  constructor({ email, habits, suggestions }: Pick<User, "email" | "habits" | "suggestions">) {
     this.habits = habits;
+    this.suggestions = suggestions;
     this.#prefix = `aprestable.${email}.`;
     if (this.hasPending()) this.status = "local";
     window.addEventListener("storage", this.#onStorage); // changed by another tab
@@ -114,7 +123,24 @@ export class Store {
     return UNSENT.some((name) => Object.keys(this.#read(name)).length > 0);
   }
 
-  /** The symptoms and stools of a day, in no particular order. */
+  /** Every meal on this device in which something was eaten, except the one given. */
+  pastMeals(except: { day: string; slot: Slot }): PastMeal[] {
+    const [meals, pending] = [this.#read("meals"), this.#read("pending")];
+    return [...new Set([...Object.keys(meals), ...Object.keys(pending)] as Key[])]
+      .filter((key) => key !== `${except.day}/${except.slot}`)
+      .map((key) => ({ day: key.slice(0, 10), slot: key.slice(11) as Slot, food: pending[key]?.food ?? meals[key]?.food ?? "" }))
+      .filter(({ food }) => food.trim() !== "");
+  }
+
+  /** Every medication noted on this device. */
+  pastMedication(): { day: string; name: string }[] {
+    const pending = this.#read("pendingEvents");
+    const received = Object.values(this.#read("events")).filter(({ id }) => !(id in pending));
+    return [...received, ...Object.values(pending)].flatMap((event) =>
+      event?.kind === "medication" ? [{ day: event.day, name: event.medication }] : []);
+  }
+
+  /** The symptoms, stools and medication of a day, in no particular order. */
   events(day: string): DayEvent[] {
     const pending = this.#read("pendingEvents");
     const received = Object.values(this.#read("events")).filter((event) => event.day === day && !(event.id in pending));
@@ -230,7 +256,22 @@ export class Store {
   async load(month: string): Promise<boolean> {
     const grid = monthGrid(month);
     const from = addDays(grid[0]!, -1); // for the reminder of the dinner before
-    const to = grid.at(-1)!;
+    if (!(await this.#receive(from, grid.at(-1)!))) return false;
+    if (!this.isKnown(month)) this.#write("months", [...this.#read("months"), month]);
+    this.onChange();
+    return true;
+  }
+
+  /** Gets the last months once, for the suggestions. */
+  async loadPast() {
+    if (this.#hasPast) return;
+    this.#hasPast = true;
+    const today = localDay(new Date());
+    this.#hasPast = await this.#receive(addDays(today, -PAST), today);
+    if (this.#hasPast) this.onChange();
+  }
+
+  async #receive(from: string, to: string): Promise<boolean> {
     const start = this.#clock;
     let received;
     try {
@@ -255,8 +296,7 @@ export class Store {
     for (const { id, day } of Object.values(events)) if (day >= from && day <= to && unchanged(id)) delete events[id];
     for (const event of received.events) if (unchanged(event.id)) events[event.id] = event;
     this.#write("events", events);
-    if (!this.isKnown(month)) this.#write("months", [...this.#read("months"), month]);
-    this.onChange();
+    this.received++;
     return true;
   }
 

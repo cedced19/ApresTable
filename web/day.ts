@@ -7,11 +7,13 @@ import {
   type Feeling, type MealContent, type MealPatch, type MealSlot, type Slot,
 } from "../shared/meals.ts";
 import { monthView, weekStrip } from "./calendar.ts";
+import { commonFoods, refreshCommonFoods } from "./common-foods.ts";
 import { fill, h } from "./dom.ts";
-import { openStools, openSymptoms } from "./events.ts";
-import { capitalize, formatDay, formatNumber, shortTime, t } from "./i18n/index.ts";
+import { openMedication, openStools, openSymptoms } from "./events.ts";
+import { capitalize, formatDay, formatNumber, lang, shortTime, t } from "./i18n/index.ts";
 import { icon, type IconName } from "./icons.ts";
 import type { Status, Store } from "./store.ts";
+import { PastFoods, type Suggestion } from "./suggestions.ts";
 import { showTimeline } from "./timeline.ts";
 
 const FEELINGS: Feeling[] = [5, 4, 3, 2, 1]; // green to red
@@ -57,6 +59,7 @@ export class DayScreen {
     "div", { class: "record" },
     recordButton("symptoms", t.symptoms, () => openSymptoms(this.#newEvent())),
     recordButton("stool", t.stools, () => openStools(this.#newEvent())),
+    recordButton("medication", t.medication, () => openMedication(this.#newEvent())),
   );
   #status = h("p", { class: "status", role: "status" });
   #timeline = h("section", { class: "timeline" });
@@ -88,6 +91,14 @@ export class DayScreen {
     this.#formPlace.replaceChildren(this.#form.element);
     this.#refresh();
     void this.#load(monthOf(place.day));
+    void this.#getCommonFoods();
+  }
+
+  async #getCommonFoods() {
+    const { on, common } = this.#store.suggestions;
+    if (!on || !common || !(await refreshCommonFoods(lang))) return;
+    this.#store.received++;
+    this.#refresh();
   }
 
   #newForm(place: Place, time: string | null = null): MealForm {
@@ -132,7 +143,8 @@ export class DayScreen {
       await Promise.race([loading, new Promise((resolve) => setTimeout(resolve, MAX_LOADING))]);
       form.inert = false;
     }
-    if (!(await loading)) this.#loaded.delete(month); // try again next time
+    if (await loading) await this.#store.loadPast();
+    else this.#loaded.delete(month); // try again next time
   }
 
   #showMonth(month: string | null) {
@@ -283,6 +295,8 @@ function mealForm(store: Store, { day, slot }: Place, time: string | null, onRem
 
   const food = textArea("food", snack ? t.snackHint : t.foodHint, (text) => edit({ food: text }));
 
+  const suggestions = foodSuggestions(store, { day, slot }, food, (text) => edit({ food: text }));
+
   const skipped = () => isSkipped(store.habits, { day, slot, ...current() });
   /** What skipping has erased, in case it was a mistake. */
   let erased: MealPatch = {};
@@ -371,6 +385,7 @@ function mealForm(store: Store, { day, slot }: Place, time: string | null, onRem
       h("div", { class: "heading" }, h("label", { class: "heading grow", for: "food" }, icon(snack ? "snack" : "food"), t.food),
         snack && roundButton("trash", t.removeSnack, "remove", onRemove)),
       food,
+      suggestions.element,
       !snack && skip,
     ),
     !snack && h(
@@ -397,6 +412,7 @@ function mealForm(store: Store, { day, slot }: Place, time: string | null, onRem
       food.hidden = timeCard.hidden = skipped();
       skip.setAttribute("aria-checked", String(skipped()));
       setText(food, content.food);
+      suggestions.update(!skipped());
       setText(note, content.feeling_note);
       faces.forEach((button, i) => button.setAttribute("aria-pressed", String(FEELINGS[i] === content.feeling)));
       sickness.setAttribute("aria-checked", String(content.external_sickness));
@@ -422,6 +438,54 @@ function mealForm(store: Store, { day, slot }: Place, time: string | null, onRem
       reminder.hidden = eaten === "";
       const name = t.slots[before.slot];
       reminder.replaceChildren(h("strong", {}, before.day === day ? t.sameDay(name) : t.dayBefore(name)), " ", eaten);
+    },
+  };
+}
+
+/** One tap writes a usual food, without opening the keyboard or closing it. */
+function foodSuggestions(store: Store, place: Place, food: HTMLTextAreaElement, onText: (text: string) => void) {
+  const element = h("div", {
+    class: "suggestions", role: "group", "aria-label": t.suggestions, hidden: true,
+    onmousedown: (event) => event.preventDefault(), // keeps the focus where it is
+  });
+  let past: PastFoods | null = null;
+  let received = -1;
+  let shown = "";
+
+  const choose = ({ text, caret }: Suggestion) => {
+    food.value = text;
+    if (document.activeElement === food) food.setSelectionRange(caret, caret);
+    fitHeight(food);
+    onText(text);
+  };
+  const show = () => {
+    if (!past) return;
+    const writing = document.activeElement === food;
+    const found = past.suggest(food.value, writing ? food.selectionEnd : food.value.length, writing);
+    const content = JSON.stringify([received, found]);
+    if (content === shown) return;
+    shown = content;
+    element.replaceChildren(...found.map((each) =>
+      h("button", { type: "button", onclick: () => choose(each) }, each.adds && icon("plus"), h("span", {}, each.label))));
+    element.scrollLeft = 0;
+  };
+  // Learning from months of meals takes a moment: after the screen is drawn.
+  const learn = () => {
+    if (!element.isConnected) return;
+    past = new PastFoods(store.pastMeals(place), place, store.suggestions.common ? commonFoods(lang) : null);
+    element.classList.toggle("none", past.isEmpty);
+    show();
+  };
+  for (const event of ["keyup", "click", "focus", "blur"]) food.addEventListener(event, show);
+
+  return {
+    element,
+    update(visible: boolean) {
+      element.hidden = !visible || !store.suggestions.on;
+      if (element.hidden) return;
+      if (received === store.received) return show();
+      received = store.received;
+      setTimeout(learn);
     },
   };
 }

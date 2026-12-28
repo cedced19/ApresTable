@@ -1,4 +1,4 @@
-import { EXPORT_FORMATS, LANGS, type AllowedEmails, type ExportFormat, type Lang, type User } from "../shared/api.ts";
+import { EXPORT_FORMATS, LANGS, type AllowedEmails, type ExportFormat, type Lang, type SuggestionSettings, type User } from "../shared/api.ts";
 import { localDay, localTime } from "../shared/days.ts";
 import { isUsuallySkipped, setUsuallySkipped, wantsReminder, type Habit, type Habits } from "../shared/habits.ts";
 import { SLOTS, type MealSlot } from "../shared/meals.ts";
@@ -74,12 +74,12 @@ async function deliver(file: File) {
 interface SettingsOptions {
   user: User;
   store: Store;
-  onLang: (lang: Lang) => void;
-  onHabits: (habits: Habits) => void;
+  onChange: <Name extends "lang" | "habits" | "suggestions">(name: Name, value: User[Name]) => void;
   onLogOut: () => void;
 }
 
-export function openSettings({ user, store, onLang, onHabits, onLogOut }: SettingsOptions) {
+export function openSettings({ user, store, onChange, onLogOut }: SettingsOptions) {
+  const onHabits = (habits: Habits) => onChange("habits", habits);
   const { element: status, say } = statusLine();
 
   const languages = h("div", { class: "choices" }, ...LANGS.map((each) =>
@@ -89,7 +89,7 @@ export function openSettings({ user, store, onLang, onHabits, onLogOut }: Settin
         type: "button", class: "choice", lang: each, "aria-pressed": String(each === lang),
         onclick: () => {
           panel.close();
-          if (each !== lang) onLang(each);
+          if (each !== lang) onChange("lang", each);
         },
       },
       h("strong", {}, LANG_NAMES[each]),
@@ -119,6 +119,7 @@ export function openSettings({ user, store, onLang, onHabits, onLogOut }: Settin
       reminders.update();
     }),
     reminders.element,
+    suggestionsSection(store, (suggestions) => onChange("suggestions", suggestions)),
     h("h3", { class: "heading" }, icon("language"), t.language),
     languages,
     user.admin && peopleSection(),
@@ -225,6 +226,32 @@ function remindersSection(email: string, store: Store, onHabits: (habits: Habits
     toggle, meals, status,
   );
   return { element, update };
+}
+
+/** Whether foods are suggested, and whether the common ones are among them. */
+function suggestionsSection(store: Store, onChange: (suggestions: SuggestionSettings) => void): HTMLElement {
+  const line = (name: keyof SuggestionSettings, label: string) =>
+    h("button", {
+      type: "button", role: "switch", class: "row",
+      onclick: () => {
+        onChange({ ...store.suggestions, [name]: !store.suggestions[name] });
+        update();
+      },
+    }, h("span", { class: "grow" }, label), h("span", { class: "switch" }));
+  const on = line("on", t.suggestFoods);
+  const common = line("common", t.suggestCommon);
+  const update = () => {
+    on.setAttribute("aria-checked", String(store.suggestions.on));
+    common.setAttribute("aria-checked", String(store.suggestions.common));
+    common.hidden = !store.suggestions.on;
+  };
+  update();
+  return h(
+    "section", { class: "suggesting" },
+    h("h3", { class: "heading" }, icon("suggestions"), t.suggestions),
+    h("p", {}, t.suggestionsIntro),
+    h("div", {}, on, common),
+  );
 }
 
 /** Only shown to administrators. The server checks it as well. */

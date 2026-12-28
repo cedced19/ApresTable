@@ -3,7 +3,7 @@ import { chronological, isEvent, type DayEvent, type Entry } from "../shared/eve
 import { isSkipped, usualSkips } from "../shared/habits.ts";
 import { isSnack, SLOTS, USUAL_TIME, type Meal } from "../shared/meals.ts";
 import { fill, h } from "./dom.ts";
-import { intensityLevel, openStools, openSymptoms, symptomIcon, symptomName } from "./events.ts";
+import { intensityLevel, openMedication, openStools, openSymptoms, symptomIcon, symptomName } from "./events.ts";
 import { formatNumber, shortTime, t } from "./i18n/index.ts";
 import { icon, type IconName } from "./icons.ts";
 import type { Store } from "./store.ts";
@@ -58,20 +58,41 @@ function mealItem({ slot, time, time_prefilled, food, feeling, feeling_note, ext
   );
 }
 
-function eventItem(event: DayEvent, store: Store) {
-  const symptom = event.kind === "symptom";
+/** What is particular to each kind of event. */
+function describe(event: DayEvent, store: Store): { name: string; icon: IconName; open: () => void; facts: (HTMLElement | false)[] } {
   const { day } = event;
-  const open = () => (event.kind === "symptom" ? openSymptoms({ store, day, edited: event }) : openStools({ store, day, edited: event }));
-  const name = symptom ? symptomName(event.symptom) : t.stools;
+  if (event.kind === "symptom") {
+    const level = intensityLevel(event.intensity);
+    return {
+      name: symptomName(event.symptom), icon: symptomIcon(event.symptom),
+      open: () => openSymptoms({ store, day, edited: event }),
+      facts: [h("p", { class: "intensity", "data-level": level }, `${event.intensity}/10 · ${t.intensities[level]}`, icon("edit"))],
+    };
+  }
+  if (event.kind === "stool") {
+    return {
+      name: t.stools, icon: `stool-${event.stool_type}`,
+      open: () => openStools({ store, day, edited: event }),
+      facts: [
+        h("p", { class: "shape" }, t.stoolNames[event.stool_type], icon("edit")),
+        event.stool_note !== "" && h("p", { class: "eaten" }, event.stool_note),
+      ],
+    };
+  }
+  return {
+    name: event.medication, icon: "medication",
+    open: () => openMedication({ store, day, edited: event }),
+    facts: [h("p", { class: "shape" }, t.oneMedication, icon("edit"))],
+  };
+}
+
+function eventItem(event: DayEvent, store: Store) {
+  const { name, icon: iconName, open, facts } = describe(event, store);
   const element = item(
-    event.kind, shortTime(event.time), symptom ? symptomIcon(event.symptom) : `stool-${event.stool_type}`,
+    event.kind, shortTime(event.time), iconName,
     // A tap anywhere on it opens it, the pencil shows that it can be changed.
     h("h3", {}, h("button", { type: "button", class: "edit", "data-key": event.id, "aria-label": t.editEntry(name), onclick: open }, name)),
-    symptom
-      ? h("p", { class: "intensity", "data-level": intensityLevel(event.intensity) },
-          `${event.intensity}/10 · ${t.intensities[intensityLevel(event.intensity)]}`, icon("edit"))
-      : h("p", { class: "shape" }, t.stoolNames[event.stool_type], icon("edit")),
-    !symptom && event.stool_note !== "" && h("p", { class: "eaten" }, event.stool_note),
+    ...facts,
   );
 
   // Two taps, as it is easy to touch while scrolling.

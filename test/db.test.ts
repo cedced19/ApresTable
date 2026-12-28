@@ -124,6 +124,41 @@ test("a database made by the first version keeps its meals", () => {
   }
 });
 
+test("the version without medication keeps its symptoms and stools", () => {
+  const folder = mkdtempSync(join(tmpdir(), "aprestable-"));
+  const path = join(folder, "v8.db");
+  try {
+    const events: DayEvent[] = [
+      { id: "a", kind: "stool", day: "2026-12-27", time: "09:05", time_prefilled: true, stool_type: 7, stool_note: "remarque" },
+      { id: "b", kind: "symptom", day: "2026-12-28", time: "14:10", time_prefilled: false, symptom: "nausea", intensity: 4 },
+    ];
+    const first = new Database(path);
+    const ana = first.logIn("ana@example.com", "fr");
+    for (const event of events) first.saveEvent(ana.id, event);
+    first.close();
+    // Back to the table of version 8.
+    const old = new DatabaseSync(path);
+    old.exec(`
+      CREATE TABLE old (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, id TEXT NOT NULL, day TEXT NOT NULL,
+        time TEXT NOT NULL, symptom TEXT, intensity INTEGER, stool_type INTEGER, stool_note TEXT, created_at TEXT NOT NULL,
+        time_prefilled INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (user_id, id)
+      ) STRICT, WITHOUT ROWID;
+      INSERT INTO old SELECT user_id, id, day, time, symptom, intensity, stool_type, stool_note, created_at, time_prefilled FROM events;
+      DROP TABLE events; ALTER TABLE old RENAME TO events; CREATE INDEX events_by_day ON events (user_id, day);
+      ALTER TABLE users DROP COLUMN suggestions;
+      PRAGMA user_version = 8;`);
+    old.close();
+    const db = new Database(path);
+    assert.deepEqual(db.allEvents(ana.id), events);
+    db.saveEvent(ana.id, { id: "c", kind: "medication", day: "2026-12-29", time: "08:00", time_prefilled: true, medication: "Smecta" });
+    assert.equal(db.allEvents(ana.id).length, 3);
+    db.close();
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
 test("a day can have several snacks, listed after the meals and by time", () => {
   const { db, ana } = withUsers();
   const save = (slot: Slot, patch: object) => db.saveMeal(ana.id, "2026-12-28", slot, patch);
@@ -137,7 +172,7 @@ test("a day can have several snacks, listed after the meals and by time", () => 
   assert.throws(() => save("brunch" as Slot, { food: "x" }), /CHECK/);
 });
 
-test("symptoms and stools are recorded once, can be corrected, and are private", () => {
+test("symptoms, stools and medication are recorded once, can be corrected, and are private", () => {
   const { db, ana, bob } = withUsers();
   const symptom: DayEvent = { id: "b", kind: "symptom", day: "2026-12-28", time: "14:10", time_prefilled: true, symptom: "Vertiges", intensity: 4 };
   const stool: DayEvent = { id: "a", kind: "stool", day: "2026-12-28", time: "09:05", time_prefilled: true, stool_type: 7, stool_note: "" };
@@ -159,6 +194,15 @@ test("symptoms and stools are recorded once, can be corrected, and are private",
   db.removeEvent(ana.id, "b");
   assert.deepEqual([db.allEvents(ana.id), db.allEvents(bob.id).length], [[softer], 1]);
   assert.throws(() => db.saveEvent(ana.id, { ...stool, id: "c", stool_type: 8 as 7 }), /CHECK/);
+
+  const pill: DayEvent = { id: "m", kind: "medication", day: "2026-12-28", time: "10:00", time_prefilled: true, medication: "Smecta" };
+  db.saveEvent(ana.id, pill);
+  db.saveEvent(ana.id, { ...pill, id: "a" });
+  db.saveEvent(ana.id, { ...stool, id: "m" });
+  db.saveEvent(ana.id, { ...symptom, id: "m" });
+  assert.deepEqual(db.allEvents(ana.id), [softer, pill], "its kind cannot change");
+  db.saveEvent(ana.id, { ...pill, time: "11:00", time_prefilled: false, medication: "Paracétamol 1 g" });
+  assert.deepEqual(db.allEvents(ana.id)[1], { ...pill, time: "11:00", time_prefilled: false, medication: "Paracétamol 1 g" });
 });
 
 test("clearing a meal removes it", () => {

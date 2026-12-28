@@ -3,8 +3,8 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { Lang } from "../shared/api.ts";
 import type { DayEvent, StoolType } from "../shared/events.ts";
+import { DEFAULT_SUGGESTIONS, type Lang, type SuggestionSettings } from "../shared/api.ts";
 import { DEFAULT_HABITS, type Habits } from "../shared/habits.ts";
 import { newPushKey, type Subscription } from "./push.ts";
 import { emptyMeal, isEmpty, type Feeling, type Meal, type MealPatch, type Slot } from "../shared/meals.ts";
@@ -14,6 +14,7 @@ export interface UserRow {
   email: string;
   lang: Lang;
   habits: Habits;
+  suggestions: SuggestionSettings;
 }
 
 /** A browser that wants reminders. */
@@ -125,6 +126,32 @@ const MIGRATIONS = [
     value TEXT NOT NULL
   ) STRICT;
   `,
+  // Medication, a third kind of event. As for snacks, the CHECK needs a new table.
+  `
+  CREATE TABLE events_new (
+    user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    id             TEXT NOT NULL,
+    day            TEXT NOT NULL,
+    time           TEXT NOT NULL CHECK (time GLOB '[0-2][0-9]:[0-5][0-9]'),
+    time_prefilled INTEGER NOT NULL DEFAULT 1 CHECK (time_prefilled IN (0,1)),
+    symptom        TEXT,
+    intensity      INTEGER CHECK (intensity BETWEEN 1 AND 10),
+    stool_type     INTEGER CHECK (stool_type BETWEEN 1 AND 7),
+    stool_note     TEXT,
+    medication     TEXT,
+    created_at     TEXT NOT NULL,
+    PRIMARY KEY (user_id, id),
+    CHECK ((symptom IS NOT NULL) + (stool_type IS NOT NULL) + (medication IS NOT NULL) = 1),
+    CHECK ((symptom IS NULL) = (intensity IS NULL) AND (stool_type IS NULL) = (stool_note IS NULL))
+  ) STRICT, WITHOUT ROWID;
+  INSERT INTO events_new (user_id, id, day, time, time_prefilled, symptom, intensity, stool_type, stool_note, created_at)
+    SELECT user_id, id, day, time, time_prefilled, symptom, intensity, stool_type, stool_note, created_at FROM events;
+  DROP TABLE events;
+  ALTER TABLE events_new RENAME TO events;
+  CREATE INDEX events_by_day ON events (user_id, day);
+  `,
+  // Which foods are suggested, as JSON. NULL until it is set, like habits.
+  `ALTER TABLE users ADD COLUMN suggestions TEXT;`,
 ];
 
 const MEAL_COLUMNS = "day, slot, food, feeling, feeling_note, external_sickness, sleep_hours, skipped, time, time_prefilled";
@@ -158,7 +185,7 @@ export class Database {
   // --- users ---
 
   findUser(email: string): UserRow | undefined {
-    const row = this.#db.prepare("SELECT id, email, lang, habits FROM users WHERE email = ?").get(email);
+    const row = this.#db.prepare("SELECT id, email, lang, habits, suggestions FROM users WHERE email = ?").get(email);
     return row && toUser(row);
   }
 
@@ -176,6 +203,10 @@ export class Database {
 
   setLang(userId: number, lang: Lang) {
     this.#db.prepare("UPDATE users SET lang = ? WHERE id = ?").run(lang, userId);
+  }
+
+  setSuggestions(userId: number, suggestions: SuggestionSettings) {
+    this.#db.prepare("UPDATE users SET suggestions = ? WHERE id = ?").run(JSON.stringify(suggestions), userId);
   }
 
   setHabits(userId: number, habits: Habits) {
@@ -212,11 +243,12 @@ export class Database {
   devices(): DeviceRow[] {
     const rows = this.#db
       .prepare(
-        `SELECT endpoint, p256dh, auth, site, time_zone, reminded_at, users.id, email, lang, habits
+        `SELECT endpoint, p256dh, auth, site, time_zone, reminded_at, users.id, email, lang, habits, suggestions
          FROM devices JOIN users ON users.id = user_id`,
       )
       .all();
-    return rows.map(({ id, email, lang, habits, ...device }) => ({ ...device, user: toUser({ id, email, lang, habits }) }) as DeviceRow);
+    return rows.map(({ id, email, lang, habits, suggestions, ...device }) =>
+      ({ ...device, user: toUser({ id, email, lang, habits, suggestions }) }) as DeviceRow);
   }
 
   hasMeal(userId: number, day: string, slot: Slot): boolean {
@@ -288,12 +320,12 @@ export class Database {
     return meal;
   }
 
-  // --- symptoms and stools: always limited to one user ---
+  // --- symptoms, stools and medication: always limited to one user ---
 
   events(userId: number, from: string, to: string): DayEvent[] {
     return this.#db
       .prepare(
-        `SELECT id, day, time, time_prefilled, symptom, intensity, stool_type, stool_note FROM events
+        `SELECT id, day, time, time_prefilled, symptom, intensity, stool_type, stool_note, medication FROM events
          WHERE user_id = ? AND day BETWEEN ? AND ? ORDER BY day, time, id`,
       )
       .all(userId, from, to)
@@ -304,23 +336,23 @@ export class Database {
     return this.events(userId, "0000-00-00", "9999-99-99");
   }
 
-  /** Records an event, or corrects it. Its day never changes, nor whether it is a symptom or a stool. */
+  /** Records an event, or corrects it. Its day and its kind never change. */
   saveEvent(userId: number, event: DayEvent) {
-    const [symptom, intensity, stoolType, stoolNote] =
-      event.kind === "symptom" ? [event.symptom, event.intensity, null, null] : [null, null, event.stool_type, event.stool_note];
     this.#db
       .prepare(
-        `INSERT INTO events (user_id, id, day, time, time_prefilled, symptom, intensity, stool_type, stool_note, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO events (user_id, id, day, time, time_prefilled, symptom, intensity, stool_type, stool_note, medication, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (user_id, id) DO UPDATE SET
            time = excluded.time, time_prefilled = excluded.time_prefilled,
            symptom = excluded.symptom, intensity = excluded.intensity,
-           stool_type = excluded.stool_type, stool_note = excluded.stool_note
-         WHERE (symptom IS NULL) = (excluded.symptom IS NULL)`,
+           stool_type = excluded.stool_type, stool_note = excluded.stool_note, medication = excluded.medication
+         WHERE (symptom IS NULL) = (excluded.symptom IS NULL) AND (medication IS NULL) = (excluded.medication IS NULL)`,
       )
       .run(
         userId, event.id, event.day, event.time, event.time_prefilled ? 1 : 0,
-        symptom, intensity, stoolType, stoolNote, new Date().toISOString(),
+        event.kind === "symptom" ? event.symptom : null, event.kind === "symptom" ? event.intensity : null,
+        event.kind === "stool" ? event.stool_type : null, event.kind === "stool" ? event.stool_note : null,
+        event.kind === "medication" ? event.medication : null, new Date().toISOString(),
       );
   }
 
@@ -330,15 +362,17 @@ export class Database {
 }
 
 function toEvent(row: Record<string, unknown>): DayEvent {
-  const { id, day, time, symptom, intensity, stool_type, stool_note } = row as Record<string, string & number>;
+  const { id, day, time, symptom, intensity, stool_type, stool_note, medication } = row as Record<string, string & number>;
   const recorded = { id: id!, day: day!, time: time!, time_prefilled: row.time_prefilled === 1 };
+  if (medication !== null) return { ...recorded, kind: "medication", medication: medication! };
   return symptom !== null
     ? { ...recorded, kind: "symptom", symptom: symptom!, intensity: intensity! }
     : { ...recorded, kind: "stool", stool_type: stool_type! as StoolType, stool_note: stool_note! };
 }
 
 function toUser(row: Record<string, unknown>): UserRow {
-  return { ...row, habits: row.habits === null ? DEFAULT_HABITS : JSON.parse(row.habits as string) } as UserRow;
+  const read = <Value>(text: unknown, initial: Value): Value => (text === null ? initial : JSON.parse(text as string));
+  return { ...row, habits: read(row.habits, DEFAULT_HABITS), suggestions: read(row.suggestions, DEFAULT_SUGGESTIONS) } as UserRow;
 }
 
 function toMeal(row: Record<string, unknown>): Meal {

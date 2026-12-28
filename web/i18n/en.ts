@@ -38,6 +38,7 @@ export const en: Messages = {
   snackHint: "An apple, a yoghurt…",
   food: "What I eat",
   foodHint: "Salmon pasta, salad, a coffee…",
+  suggestions: "Suggestions",
   skip: "I skipped this meal",
   skipped: "skipped",
   since: "Since the last meal",
@@ -56,7 +57,7 @@ export const en: Messages = {
   aroundTime: (time) => `around ${time}`,
   clearTime: "Clear the time",
 
-  // symptoms and stools
+  // symptoms, stools and medication
   symptoms: "Symptoms",
   stools: "Stools",
   save: "Save",
@@ -79,6 +80,11 @@ export const en: Messages = {
     6: "Mushy, ragged edges", 7: "Liquid",
   },
   stoolNote: "Any remark? (optional)",
+  medication: "Medication",
+  oneMedication: "Medication",
+  editMedication: "Edit the medication",
+  whichMedication: "Which medication did you take?",
+  medicationHint: "Name and dose, e.g. Paracetamol 1 g",
 
   // timeline
   timeline: "Timeline of the day",
@@ -125,6 +131,9 @@ export const en: Messages = {
   remindersRefused: "Reminders stay off unless you allow notifications.",
   remindersNeedInstall: "On iPhone and iPad, first add the app to the home screen, then open it from there.",
   remindersUnsupported: "This browser does not allow notifications.",
+  suggestionsIntro: "Under what you write, what you often note, in one tap.",
+  suggestFoods: "Suggest foods",
+  suggestCommon: "With a list of common dishes",
   language: "Language",
   people: "Allowed people",
   peopleIntro: "They can create an account. Their data stays private.",

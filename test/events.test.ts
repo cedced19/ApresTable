@@ -7,7 +7,11 @@ const DAY = "2026-12-28";
 const symptom = { kind: "symptom", day: DAY, time: "14:10", time_prefilled: false, symptom: "bloating", intensity: 4 };
 const stool = { kind: "stool", day: DAY, time: "09:05", time_prefilled: true, stool_type: 4, stool_note: "" };
 
-test("complete symptoms and stools are accepted", () => {
+const medication = { kind: "medication", day: DAY, time: "10:00", time_prefilled: true, medication: "Paracétamol 1 g" };
+
+test("complete symptoms, stools and medication are accepted", () => {
+  assert.deepEqual(parseEvent("m", medication), { id: "m", ...medication });
+  assert.ok(parseEvent("m", { ...medication, medication: "x".repeat(100) }));
   for (const each of SYMPTOMS) assert.deepEqual(parseEvent("a-1", { ...symptom, symptom: each }), { id: "a-1", ...symptom, symptom: each });
   for (const intensity of [1, 10]) assert.ok(parseEvent("a", { ...symptom, intensity }));
   assert.ok(parseEvent("a", { ...symptom, symptom: "Vertiges" }));
@@ -24,6 +28,7 @@ test("incomplete or invalid ones are refused", () => {
     { ...symptom, time: "24:00" }, { ...symptom, time: null }, { ...symptom, time_prefilled: 1 }, { ...symptom, day: "2026-02-30" }, { ...symptom, stool_type: 3 },
     { ...stool, stool_type: 0 }, { ...stool, stool_type: 8 }, { ...stool, stool_note: undefined }, { ...stool, stool_note: "x".repeat(4001) },
     { ...stool, user_id: 2 },
+    { ...medication, medication: " " }, { ...medication, medication: "x".repeat(101) }, { ...medication, medication: null }, { ...medication, intensity: 3 }, { ...symptom, medication: "x" },
   ]) assert.equal(parseEvent("a", bad), null, JSON.stringify(bad).slice(0, 90));
   for (const id of ["", "A", "a/b", "x".repeat(41), undefined]) assert.equal(parseEvent(id, symptom), null);
 });

@@ -8,7 +8,7 @@ After each meal, simply log:
 1. **How you felt** since your last meal: one of five faces, and a detail if you wish.
 2. **What you just ate**, as free text.
 
-Whenever they happen, note your **symptoms** (with an intensity from 1 to 10) and **stools** (on the Bristol scale) in a few taps. A timeline shows the whole day in order.
+Whenever they happen, note your **symptoms** (with an intensity from 1 to 10), **stools** (on the Bristol scale) and **medication** in a few taps. A timeline shows the whole day in order.
 
 ApresTable keeps data capture dead simple today, while producing **clean, structured, LLM-ready exports** so you can later feed your history into local or cloud Large Language Models to uncover subtle patterns, correlations, and hypotheses over time.
 
@@ -23,6 +23,7 @@ ApresTable keeps data capture dead simple today, while producing **clean, struct
 - **Optional Reminders:** A notification at your usual meal times, on the devices you choose, and only if the meal is not noted yet.
 - **French & English:** The language follows your browser at first login, and can be changed in the settings.
 - **Fast Logging:** Designed to take less than 15 seconds per meal.
+- **One-Tap Suggestions:** While you write, the foods you often note, and those you often eat together. A list of about 700 common dishes per language completes them. Everything is searched on your device, and both can be turned off in the settings.
 - **Model-Agnostic Analysis:** Keep full control over your privacy — analyze your exported journal with a local LLM (Ollama, LM Studio, llama.cpp) or your preferred AI assistant whenever you want.
 
 ---
@@ -65,6 +66,10 @@ Then fill in `config.json`. It holds passwords and is ignored by git: never comm
 | `auth.admins` | Addresses that can always log in, and allow other people from the settings screen |
 | `auth.sender` | The Gmail address and app password that send the codes |
 | `auth.jwt_secret` | A long random text, for example from `openssl rand -hex 32`. Changing it logs everyone out |
+
+### Common foods
+
+The suggested dishes are in [server/foods/fr.txt](server/foods/fr.txt) and [server/foods/en.txt](server/foods/en.txt). They are plain lists, separated by commas, with the most common first in each section: `breakfast`, `meal`, `with` (what goes along with a dish), `snack` and `other` (only found by typing). Restart the server after a change; devices download the new list at their next start.
 
 ### Run it on your computer
 

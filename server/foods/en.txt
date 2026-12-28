@@ -1,0 +1,69 @@
+# breakfast
+coffee, tea, toast, cereal, porridge, yoghurt, scrambled eggs, orange juice, toast with butter, toast with jam, banana, croissant, granola, muesli,
+overnight oats, oatmeal, fried eggs, boiled eggs, poached eggs, bacon and eggs, omelette, avocado toast, peanut butter toast, pancakes, waffles, bagel,
+bagel with cream cheese, French toast, English muffin, crumpets, full English breakfast, baked beans on toast, eggs Benedict, breakfast burrito,
+bacon sandwich, sausage roll, hash browns, fruit salad, smoothie, smoothie bowl, Greek yoghurt, cottage cheese, corn flakes, bran flakes, Weetabix,
+muffin, blueberry muffin, cinnamon roll, Danish pastry, scone, apple, berries, blueberries, strawberries, kiwi, white coffee, black coffee, latte,
+cappuccino, flat white, espresso, decaf coffee, green tea, black tea, herbal tea, tea with milk, hot chocolate, milk, oat milk, almond milk, soy milk,
+apple juice, grapefruit juice, water, lemon water, rye bread, wholemeal bread, gluten-free bread, butter, jam, marmalade, honey, peanut butter,
+Marmite, cheese, ham, smoked salmon, rice cakes, chia pudding, protein shake, cereal bar
+
+# meal
+chicken and rice, pasta with tomato sauce, spaghetti bolognese, pizza, burger and chips, chicken salad, vegetable soup, roast chicken, fish and chips,
+chicken curry, lasagne, sandwich, ham and cheese sandwich, jacket potato, stir fry, omelette, steak and chips, shepherd's pie, macaroni cheese, sushi,
+spaghetti carbonara, pesto pasta, salmon pasta, tuna pasta, pasta bake, pasta salad, chicken pasta, seafood pasta, mushroom pasta, ravioli, gnocchi,
+tortellini, noodles, fried noodles, ramen, pho, pad thai, udon, chow mein, fried rice, egg fried rice, vegetable rice, mushroom risotto, risotto, paella,
+jambalaya, rice and beans, poke bowl, buddha bowl, burrito bowl, bibimbap, bento, sashimi, maki, dumplings, gyoza, spring rolls, dim sum,
+sweet and sour chicken, kung pao chicken, orange chicken, lemon chicken, teriyaki chicken, katsu curry, Thai green curry, red curry, chicken tikka masala,
+butter chicken, chicken korma, biryani, lentil dal, chickpea curry, vegetable curry, prawn curry, lamb curry, samosas, onion bhaji, tandoori chicken,
+Caesar salad, Greek salad, tuna salad, green salad with chicken, Cobb salad, quinoa salad, lentil salad, potato salad with ham, caprese salad, bean salad,
+goat cheese salad, salmon salad, club sandwich, BLT, chicken sandwich, tuna sandwich, egg sandwich, cheese sandwich, turkey sandwich, grilled cheese,
+cheese toastie, panini, chicken wrap, falafel wrap, pita bread with hummus, falafel, kebab, gyros, souvlaki, moussaka, shakshuka, couscous, lamb tagine,
+chicken tagine, tacos, burritos, fajitas, quesadilla, nachos, enchiladas, chilli con carne, vegetarian chilli, empanadas, hot dog, cheeseburger,
+chicken burger, veggie burger, chicken nuggets, fried chicken, chicken wings, chicken breast, chicken thighs, chicken schnitzel, chicken Kiev,
+chicken casserole, chicken pie, chicken soup, roast beef, roast lamb, roast pork, roast turkey, Sunday roast, turkey dinner, beef stew, beef stroganoff,
+beef and broccoli, pot roast, steak, steak pie, cottage pie, meatloaf, meatballs, spaghetti with meatballs, Swedish meatballs, pork chops, pulled pork,
+spare ribs, pork belly, gammon, bangers and mash, sausages, toad in the hole, lamb chops, lamb shank, duck breast, liver and onions, grilled salmon,
+baked salmon, baked cod, fish pie, fish fingers, fish cakes, fish tacos, tuna steak, grilled fish, trout, mackerel, sardines on toast, prawns,
+garlic prawns, prawn cocktail, scallops, mussels, calamari, crab cakes, lobster, clam chowder, seafood, tomato soup, lentil soup, pumpkin soup,
+mushroom soup, leek and potato soup, minestrone, onion soup, butternut squash soup, miso soup, gazpacho, broth, quiche, vegetable quiche, spinach pie,
+Cornish pasty, pork pie, ratatouille, stuffed peppers, stuffed tomatoes, aubergine parmigiana, vegetable gratin, cauliflower cheese, potato gratin,
+roasted vegetables, grilled vegetables, vegetable stir fry, tofu stir fry, tofu, veggie sausages, nut roast, bean burger, pepperoni pizza,
+margherita pizza, vegetable pizza, calzone, garlic bread with cheese, bruschetta, flatbread, raclette, cheese fondue, cheese board, cold cuts,
+barbecue, chicken skewers, buffet, leftovers, frittata, Spanish omelette, savoury pancakes, baked potato with beans, baked potato with cheese, bubble and squeak,
+ploughman's lunch, pierogi, goulash, polenta, collard greens, gumbo, grits, sloppy joe, Philly cheesesteak, lobster roll, clam bake, turkey chilli
+
+# with
+salad, bread, water, vegetables, rice, chips, French fries, mashed potatoes, broccoli, green beans, coffee, tea, yoghurt, apple, cheese, fruit, ice cream,
+peas, carrots, roast potatoes, boiled potatoes, baked potato, sweet potatoes, sweet potato fries, potato wedges, potato salad, coleslaw, sweetcorn, spinach,
+courgettes, cauliflower, cabbage, Brussels sprouts, asparagus, mushrooms, tomatoes, cucumber, avocado, beetroot, lettuce, green salad, mixed salad,
+tomato salad, baked beans, lentils, chickpeas, black beans, kidney beans, quinoa, couscous, pasta, noodles, naan bread, garlic bread, baguette, bread roll,
+Yorkshire pudding, stuffing, gravy, ketchup, mayonnaise, mustard, soy sauce, hummus, guacamole, salsa, sour cream, olives, pickles, soup, boiled egg,
+banana, orange, pear, grapes, strawberries, fruit salad, pineapple, mango, melon, watermelon, peach, chocolate, dark chocolate, chocolate cake,
+chocolate mousse, apple pie, apple crumble, cheesecake, brownie, carrot cake, lemon tart, sticky toffee pudding, rice pudding, custard, trifle, tiramisu,
+panna cotta, crème brûlée, sorbet, pancakes, stewed apple, red wine, white wine, rosé wine, beer, cider, champagne, sparkling water, coke, diet coke,
+lemonade, iced tea, fruit juice, orange juice, squash, espresso, decaf coffee, herbal tea, peppermint tea
+
+# snack
+apple, banana, yoghurt, biscuits, chocolate, coffee, tea, almonds, crisps, nuts, cereal bar, cookie, cheese and crackers, orange, grapes, pear, clementine,
+ice cream, cake, granola bar, protein bar, chocolate bar, peanuts, cashews, walnuts, pistachios, hazelnuts, mixed nuts, trail mix, dried fruit, raisins,
+dates, dried apricots, popcorn, pretzels, crackers, rice cakes, carrot sticks, celery sticks, hummus, cherry tomatoes, olives, toast, peanut butter toast,
+muffin, brownie, doughnut, flapjack, scone, banana bread, shortbread, digestive biscuits, Oreos, sweets, gummy bears, liquorice, chewing gum, smoothie,
+milkshake, protein shake, hot chocolate, orange juice, coke, energy drink, beer, glass of wine, strawberries, blueberries, raspberries, cherries, peach,
+nectarine, plums, apricots, kiwi, mango, pineapple, melon, watermelon, apple sauce, cottage cheese, Greek yoghurt, boiled egg, beef jerky, seaweed snack,
+tortilla chips, ice lolly, frozen yoghurt, waffle, crêpe, macarons, green tea, iced coffee
+
+# other
+chicken, beef, pork, lamb, veal, turkey, duck, rabbit, venison, ham, bacon, sausage, chorizo, salami, pepperoni, pâté, minced beef, red meat, liver, fish,
+salmon, tuna, cod, haddock, sea bass, herring, sardines, anchovies, prawns, shrimp, crab, squid, eggs, tempeh, seitan, spaghetti, penne, macaroni,
+tagliatelle, rice noodles, egg noodles, brown rice, basmati rice, jasmine rice, bulgur, barley, buckwheat, spelt, millet, corn, tortillas, pita bread,
+sourdough bread, white bread, ciabatta, focaccia, cornbread, beans, broad beans, edamame, split peas, potatoes, onion, spring onions, garlic, leeks,
+celery, fennel, artichoke, aubergine, eggplant, zucchini, courgette, peppers, chilli, kale, chard, rocket, watercress, radishes, turnip, parsnips, swede,
+pumpkin, butternut squash, okra, pak choi, bean sprouts, sauerkraut, kimchi, sun-dried tomatoes, capers, ginger, turmeric, curry, basil, parsley,
+coriander, mint, rosemary, thyme, cinnamon, lemon, lime, grapefruit, tangerine, pomegranate, figs, prunes, blackberries, cranberries, blackcurrants,
+lychees, passion fruit, papaya, coconut, rhubarb, cream, whipped cream, coconut milk, lactose-free milk, mozzarella, parmesan, feta, ricotta, cheddar,
+goat cheese, blue cheese, brie, cream cheese, halloumi, paneer, kefir, kombucha, olive oil, vinegar, tomato sauce, barbecue sauce, hot sauce, cheese sauce,
+white sauce, pesto, tzatziki, tahini, sugar, maple syrup, caramel, sunflower seeds, pumpkin seeds, chia seeds, flax seeds, pecans, macadamia nuts,
+coconut water, tomato juice, cranberry juice, carrot juice, ginger ale, tonic water, gin and tonic, whisky, rum, vodka, cocktail, prosecco, mojito,
+margarita, alcohol-free beer, matcha latte, chai latte, mocha, chamomile tea, rooibos tea, mint tea, ready meal, frozen meal, takeaway, Chinese takeaway,
+Indian takeaway, fast food, restaurant, canteen, gluten-free, lactose-free

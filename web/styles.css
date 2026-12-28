@@ -17,6 +17,8 @@
   --symptom-pale: #ffefe5;
   --stool: #855526;
   --stool-pale: #f6ecdf;
+  --medication: #5b3a9e;
+  --medication-pale: #f0ebfa;
   --radius: 20px;
 }
 
@@ -121,19 +123,32 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
 .snack span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
 .snack[aria-pressed="true"] { background: var(--main); color: var(--white); }
 .add-snack { flex: 1 0 auto; border: 1.5px dashed #7fb6c4; }
-.record { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.record { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .record button {
-  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 8px;
-  border-radius: 24px; font-size: 15px; font-weight: 600;
+  display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 60px; padding: 6px 2px;
+  border-radius: 16px; font-size: 14px; font-weight: 600;
 }
 .record .symptoms { background: var(--symptom-pale); color: var(--symptom); box-shadow: inset 0 0 0 1.5px #f3c9b1; }
 .record .stool { background: var(--stool-pale); color: var(--stool); box-shadow: inset 0 0 0 1.5px #dfc9ab; }
+.record .medication { background: var(--medication-pale); color: var(--medication); box-shadow: inset 0 0 0 1.5px #d2c5ee; }
 
 .form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; transition: opacity 0.15s; }
 .form[inert] { opacity: 0.5; }
 .form .card { display: grid; gap: 12px; }
 #food { min-height: 84px; }
 #note { min-height: 48px; }
+/* One line that scrolls sideways, always as high: nothing moves while typing. */
+.suggestions {
+  display: flex; gap: 8px; min-height: 40px; margin: -2px -16px; padding: 0 16px;
+  overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
+}
+.suggestions.none { display: none; }
+.suggestions button {
+  flex: none; display: flex; align-items: center; gap: 5px; min-height: 40px; max-width: 80%; padding: 0 14px;
+  border-radius: 20px; background: var(--pale); color: var(--main-dark); font-size: 15px; font-weight: 550;
+}
+.suggestions span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suggestions .icon { width: 16px; height: 16px; margin-left: -3px; }
 .skip { display: flex; align-items: center; gap: 10px; justify-self: start; min-height: 44px; margin: -6px 0; padding-right: 8px; font-size: 15px; }
 .box { display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--main); border-radius: 8px; color: transparent; }
 .box .icon { width: 18px; height: 18px; stroke-width: 3; }
@@ -212,6 +227,7 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
 .node { position: relative; display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 50%; background: var(--pale); color: var(--main); }
 .symptom .node { background: var(--symptom-pale); color: var(--symptom); }
 .stool .node { background: var(--stool-pale); color: var(--stool); }
+.medication .node { background: var(--medication-pale); color: var(--medication); }
 .entry .grow { display: grid; gap: 3px; padding-top: 8px; font-size: 15px; overflow-wrap: anywhere; }
 .entry h3 { font-size: 16px; line-height: 1.35; font-weight: 650; }
 .eaten { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; overflow: hidden; white-space: pre-line; }
@@ -320,6 +336,15 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
 .pick[aria-pressed="true"] { font-weight: 700; }
 .picks.symptom { --front: var(--symptom); --back: var(--symptom-pale); }
 .picks.stool { --front: var(--stool); --back: var(--stool-pale); }
+.names { display: flex; flex-wrap: wrap; gap: 8px; }
+.name {
+  display: flex; align-items: center; gap: 6px; max-width: 100%; min-height: 44px; padding: 6px 16px;
+  border-radius: 22px; background: var(--medication-pale); color: var(--medication); font-weight: 600; text-align: left;
+}
+.name span { overflow-wrap: anywhere; min-width: 0; }
+.name .icon { width: 18px; height: 18px; stroke-width: 3; margin-left: -4px; }
+.name[aria-pressed="false"] .icon { display: none; }
+.name[aria-pressed="true"] { background: var(--medication); color: var(--white); }
 .panel textarea { overflow: auto; }
 .scales { display: grid; gap: 14px; }
 .scales:empty { display: none; }

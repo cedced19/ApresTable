@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, join } from "node:path";
 import {
-  isEmail, isExportFormat, isLang, normalizeEmail,
+  isEmail, isExportFormat, isLang, normalizeEmail, parseSuggestions,
   type AllowedEmails, type ErrorCode, type User,
 } from "../shared/api.ts";
 import { addDays, isDay, isTime } from "../shared/days.ts";
@@ -13,6 +13,7 @@ import { isSlot, parsePatch } from "../shared/meals.ts";
 import { AuthError, type Auth } from "./auth.ts";
 import type { Database, UserRow } from "./db.ts";
 import { EXPORT_TYPES, exportDiary } from "./export.ts";
+import { FOOD_LISTS } from "./foods.ts";
 import { isSubscription, type Push } from "./push.ts";
 import { clockIn, confirm, isTimeZone } from "./reminders.ts";
 
@@ -74,7 +75,7 @@ export function createApp(options: AppOptions) {
   const { db, auth, push, admins } = options;
   const files = loadFiles(options.dist);
   const isAdmin = (email: string) => admins.includes(email);
-  const describe = ({ email, lang, habits }: UserRow): User => ({ email, lang, habits, admin: isAdmin(email) });
+  const describe = ({ email, lang, habits, suggestions }: UserRow): User => ({ email, lang, habits, suggestions, admin: isAdmin(email) });
 
   /**
    * The logged-in user. The address is checked against the list every time, so
@@ -121,10 +122,22 @@ export function createApp(options: AppOptions) {
         const body = await readJson(req);
         const lang = body.lang === undefined ? user.lang : body.lang;
         const habits = body.habits === undefined ? user.habits : parseHabits(body.habits);
-        if ((body.lang === undefined && body.habits === undefined) || !isLang(lang) || !habits) throw new HttpError("bad_request");
+        const suggestions = body.suggestions === undefined ? user.suggestions : parseSuggestions(body.suggestions);
+        const isEmpty = [body.lang, body.habits, body.suggestions].every((value) => value === undefined);
+        if (isEmpty || !isLang(lang) || !habits || !suggestions) throw new HttpError("bad_request");
         if (body.lang !== undefined) db.setLang(user.id, lang);
         if (body.habits !== undefined) db.setHabits(user.id, habits);
-        return send(res, { user: describe({ ...user, lang, habits }) });
+        if (body.suggestions !== undefined) db.setSuggestions(user.id, suggestions);
+        return send(res, { user: describe({ ...user, lang, habits, suggestions }) });
+      }
+
+      case "GET foods/*": {
+        authorize(req);
+        const [, lang] = path;
+        if (!isLang(lang)) throw new HttpError("not_found");
+        const list = FOOD_LISTS[lang];
+        // Nothing to send if the app already has this version.
+        return send(res, { list: url.searchParams.get("known") === list.version ? null : list });
       }
 
       case "GET meals": {

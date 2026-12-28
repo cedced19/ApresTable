@@ -33,12 +33,13 @@ There is one main screen. It opens on today, with the nearest meal already selec
 │                                        │
 │ [🌅 Petit-déj ✓] [☀ Déjeuner] [🌙 Dîner]│
 │ [🍎 16:00 · Pomme] [+ Ajouter un snack]│
-│ [  Symptômes     ] [  Selles          ]│
+│ [ Symptômes ] [ Selles ] [Médicaments ]│
 │                                        │
 │ 🍴 Ce que je mange                     │
 │ ┌────────────────────────────────────┐ │
 │ │                                    │ │
 │ └────────────────────────────────────┘ │
+│ (+ Café) (+ Tartines) (+ Croissant) …  │  suggestions, one tap
 │                                        │
 │ ♥ Depuis le dernier repas              │
 │   Petit-déj : café, tartines           │  reminder, if filled in
@@ -80,16 +81,35 @@ The calendar combines the two reference apps:
 
 A button under the three meals adds a snack, as many as wanted per day. A snack only asks what was eaten and when: how it went is asked at the next meal. On today's page the time starts at the current one, on other days it starts empty. It has a bin to delete it, and shows as a small ring after the day's dots in the calendar.
 
-### Symptoms and stools
+### Food suggestions
 
-Two buttons under the snack button each open a sub page:
+One line of buttons under the food, for meals and snacks. A tap writes the food without opening the keyboard, or without closing it.
+
+- **Empty field:** the foods usually eaten at this meal.
+- **While writing:** the end of the word or of the group of words. "pat" gives "pâtes" and "pâtes au saumon"; "saum" also gives "pâtes au saumon". Accents, capitals and plurals do not matter.
+- **After a complete food:** those often eaten with it, added with the separator already used (a comma or a new line).
+
+How it is worked out, in `web/suggestions.ts`:
+
+1. Each past meal is cut into items at commas, new lines, "et", and so on. The words and the groups of up to five words that come back are learned. Those always seen inside the same longer one are dropped: "légumes" is not suggested if it is always "soupe de légumes".
+2. Each past meal votes for the foods it contains. It counts more if it is recent (half as much after 45 days), if it is the same meal of the day, and if it shares foods with what is already written.
+3. It learns from the last 400 meals on the device, for which the last 120 days are downloaded once per start.
+
+**List of common foods.** About 700 per language in `server/foods/`, easy to edit, for new users and rare dishes. The user's own foods always come first. The device downloads the list once and only asks whether its version has changed, so nothing is sent while typing and it works offline. The beginnings of all the words are sorted, so finding one takes about ten comparisons: a suggestion takes 0.1 ms for the list, and a key about 20 ms in total with three years of meals.
+
+The settings can turn off the suggestions, or only the list.
+
+### Symptoms, stools and medication
+
+Three buttons under the snack button each open a sub page:
 
 - **Symptoms:** eleven common ones and a field for another. Several can be chosen at once, and each needs its own intensity from 1 to 10.
 - **Stools:** one of the seven shapes of the Bristol scale, and an optional remark. No photos.
+- **Medication:** its name, with the dose in the same text. Those already noted are one tap away, the most usual first, and several can be chosen at once.
 
 The time is the current one unless the user sets another. As for a snack, on a past day it starts empty, and it has to be chosen before saving.
 
-In the timeline, tapping a symptom or a stool opens it again to change anything, time included, on any day. A bin next to it deletes it in two taps, as it is easy to touch while scrolling.
+In the timeline, tapping one of them opens it again to change anything, time included, on any day. A bin next to it deletes it in two taps, as it is easy to touch while scrolling.
 
 ### Timeline of the day
 
@@ -112,6 +132,7 @@ At the very end of the page, on a dark background: everything noted on the selec
 - **Export:** a small panel with three choices, Markdown (for an LLM), CSV and JSON.
 - **Settings, "Mes habitudes":** for each meal, its usual hour and a "Sauté d'habitude" switch. See below.
 - **Settings, "Rappels":** a switch for this device and, once on, one button per meal. See [section 10](#10-reminders).
+- **Settings, "Suggestions":** a switch for the suggestions and, once on, one for the list of common foods.
 - **Settings:** language, reload the cache (as in domotic-center), log out.
 - **Settings, for administrators only:** "Personnes autorisées", the list of allowed addresses, with a field to add one and a bin icon to remove one. The two administrators appear in the list but can't be removed there.
 
@@ -176,12 +197,13 @@ server/
   mailer.ts             login email, French and English
   routes.ts             API and static files
   export.ts             Markdown, CSV, JSON
+  foods.ts  foods/      common foods, one list per language
   push.ts               encrypts and sends notifications
   reminders.ts          decides when, and what they say
 shared/
   meals.ts              types, starting values, validation
   habits.ts             usual hours, reminders wanted, meals usually skipped, nearest meal
-  events.ts             symptoms and stools, chronological order
+  events.ts             symptoms, stools and medication, chronological order
   days.ts               days, weeks and months
   api.ts                types shared by the server and the app
 web/
@@ -190,6 +212,8 @@ web/
   app.ts                startup and navigation
   login.ts  day.ts  calendar.ts  settings.ts
   events.ts  timeline.ts
+  suggestions.ts        what to suggest while a meal is written
+  common-foods.ts       the list of common foods on this device
   reminders.ts          permission and address of this device
   store.ts              local copy, pending changes
   api.ts                calls to the server
@@ -272,6 +296,7 @@ CREATE TABLE users (
   email         TEXT NOT NULL UNIQUE,
   lang          TEXT NOT NULL CHECK (lang IN ('fr','en')),
   habits        TEXT,                   -- JSON: usual hours and skipped meals, NULL until they are set (schema version 7)
+  suggestions   TEXT,                   -- JSON: suggestions wanted, NULL until they are set (schema version 10)
   created_at    TEXT NOT NULL,
   last_login_at TEXT NOT NULL
 ) STRICT;
@@ -300,7 +325,7 @@ CREATE TABLE meals (
 ) STRICT, WITHOUT ROWID;
 ```
 
-Symptoms and stools were added in schema version 5. A row is either one or the other:
+Symptoms and stools were added in schema version 5, medication in version 9. A row is exactly one of the three:
 
 ```sql
 CREATE TABLE events (
@@ -313,6 +338,7 @@ CREATE TABLE events (
   intensity  INTEGER CHECK (intensity BETWEEN 1 AND 10),
   stool_type INTEGER CHECK (stool_type BETWEEN 1 AND 7),       -- Bristol scale
   stool_note TEXT,
+  medication TEXT,                      -- the user's own words, up to 100 characters (schema version 9)
   created_at TEXT NOT NULL,
   PRIMARY KEY (user_id, id)
 ) STRICT, WITHOUT ROWID;
@@ -351,11 +377,12 @@ Answers keep the domotic-center shape: `{ "ok": true, … }` or `{ "ok": false, 
 |---|---|
 | `POST /api/auth/request` | `{ email, lang }`: sends the code |
 | `POST /api/auth/verify` | `{ email, code, lang }`: returns the token, creates the account if needed |
-| `GET /api/auth/me` | Email, language, habits, and whether the user is an administrator |
-| `PATCH /api/me` | `{ lang?, habits? }`: changes the language, the habits, or both |
-| `GET /api/meals?from=…&to=…` | Meals, symptoms and stools between two dates |
+| `GET /api/auth/me` | Email, language, habits, suggestions wanted, and whether the user is an administrator |
+| `PATCH /api/me` | `{ lang?, habits?, suggestions? }`: changes one or several of them |
+| `GET /api/foods/:lang?known=…` | The list of common foods, or `null` if `known` is already its version |
+| `GET /api/meals?from=…&to=…` | Meals, symptoms, stools and medication between two dates |
 | `PATCH /api/meals/:day/:slot` | Saves the fields that changed, or removes the meal if everything is back to its starting value |
-| `PUT /api/events/:id` | Records a symptom or a stool, or corrects it. Its day can't change |
+| `PUT /api/events/:id` | Records a symptom, a stool or a medication, or corrects it. Its day and kind can't change |
 | `DELETE /api/events/:id` | Deletes it |
 | `GET /api/reminders` | The public key that browsers subscribe with |
 | `PUT /api/reminders` | `{ endpoint, p256dh, auth, time_zone, confirm }`: adds or updates this device. With `confirm`, it is only kept if a first notification goes through |
@@ -430,7 +457,7 @@ Every format also gives a `time` and a `time_set_by_user`. When the user has not
 
 A skipped meal has no time. `skipped_set_by_user` is `true` when the user ticked or unticked the box, and `false` when it comes from the settings.
 
-Symptoms and stools have their own fields: `symptom`, `intensity`, `stool_type` and `stool_note`. In Markdown and CSV they are placed among the meals, in JSON they have their own lists.
+Symptoms, stools and medication have their own fields: `symptom`, `intensity`, `stool_type`, `stool_note` and `medication`. In Markdown and CSV they are placed among the meals, in JSON they have their own lists.
 
 The CSV has no explanation, since extra lines would break it in a spreadsheet.
 

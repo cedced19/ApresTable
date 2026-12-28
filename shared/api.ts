@@ -33,10 +33,34 @@ export type ErrorCode =
   | "too_large"
   | "server_error";
 
+/** Which foods are suggested while a meal is typed. */
+export interface SuggestionSettings {
+  /** Those the user notes often. When off, nothing is suggested. */
+  on: boolean;
+  /** Also those of the list of common foods. */
+  common: boolean;
+}
+
+export const DEFAULT_SUGGESTIONS: SuggestionSettings = { on: true, common: true };
+
+/** Checks what a client sent. Returns null if anything is missing, unknown or invalid. */
+export function parseSuggestions(value: unknown): SuggestionSettings | null {
+  if (typeof value !== "object" || value === null || Object.keys(value).length !== 2) return null;
+  const { on, common } = value as Record<string, unknown>;
+  return typeof on === "boolean" && typeof common === "boolean" ? { on, common } : null;
+}
+
+/** The common foods of a language, as in server/foods/. */
+export interface FoodList {
+  version: string;
+  foods: string;
+}
+
 export interface User {
   email: string;
   lang: Lang;
   habits: Habits;
+  suggestions: SuggestionSettings;
   admin: boolean;
 }
 

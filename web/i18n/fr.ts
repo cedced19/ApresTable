@@ -41,6 +41,7 @@ export const fr = {
   snackHint: "Une pomme, un yaourt…",
   food: "Ce que je mange",
   foodHint: "Pâtes au saumon, salade, un café…",
+  suggestions: "Suggestions",
   skip: "J'ai sauté ce repas",
   skipped: "sauté",
   since: "Depuis le dernier repas",
@@ -59,7 +60,7 @@ export const fr = {
   aroundTime: (time: string) => `vers ${time}`,
   clearTime: "Effacer l'heure",
 
-  // symptoms and stools
+  // symptoms, stools and medication
   symptoms: "Symptômes",
   stools: "Selles",
   save: "Enregistrer",
@@ -82,6 +83,11 @@ export const fr = {
     6: "Pâteuse, bords irréguliers", 7: "Liquide",
   } satisfies Record<StoolType, string>,
   stoolNote: "Une remarque ? (facultatif)",
+  medication: "Médicaments",
+  oneMedication: "Médicament",
+  editMedication: "Modifier le médicament",
+  whichMedication: "Quel médicament avez-vous pris ?",
+  medicationHint: "Nom et dose, ex. Paracétamol 1 g",
 
   // timeline
   timeline: "Chronologie du jour",
@@ -128,6 +134,9 @@ export const fr = {
   remindersRefused: "Sans votre accord pour les notifications, les rappels restent désactivés.",
   remindersNeedInstall: "Sur iPhone et iPad, ajoutez d'abord l'application à l'écran d'accueil, puis ouvrez-la de là.",
   remindersUnsupported: "Ce navigateur ne permet pas les notifications.",
+  suggestionsIntro: "Sous ce que vous écrivez, ce que vous notez souvent, en un geste.",
+  suggestFoods: "Proposer des aliments",
+  suggestCommon: "Avec une liste de plats courants",
   language: "Langue",
   people: "Personnes autorisées",
   peopleIntro: "Elles peuvent créer un compte. Leurs données restent privées.",

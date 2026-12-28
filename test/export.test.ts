@@ -44,9 +44,9 @@ test("CSV keeps accents, quotes, commas and line breaks", () => {
   const text = exportMeals("csv", MEALS, "fr", "2026-12-28");
   assert.equal(text.charCodeAt(0), 0xfeff);
   const [header, first, second, ...rest] = readCsv(text.slice(1));
-  assert.deepEqual(header, ["day", "slot", "time", "time_set_by_user", "skipped", "skipped_set_by_user", "food", "feeling", "feeling_note", "external_sickness", "sleep_hours", "symptom", "intensity", "stool_type", "stool_note"]);
-  assert.deepEqual(first, ["2026-12-27", "dinner", "20:15", "true", "false", "false", MEALS[0]!.food, "2", "ballonné, fatigué", "true", "0", "", "", "", ""]);
-  assert.deepEqual(second, ["2026-12-28", "breakfast", "08:00", "false", "false", "false", "", "", "", "false", "7.5", "", "", "", ""]);
+  assert.deepEqual(header, ["day", "slot", "time", "time_set_by_user", "skipped", "skipped_set_by_user", "food", "feeling", "feeling_note", "external_sickness", "sleep_hours", "symptom", "intensity", "stool_type", "stool_note", "medication"]);
+  assert.deepEqual(first, ["2026-12-27", "dinner", "20:15", "true", "false", "false", MEALS[0]!.food, "2", "ballonné, fatigué", "true", "0", "", "", "", "", ""]);
+  assert.deepEqual(second, ["2026-12-28", "breakfast", "08:00", "false", "false", "false", "", "", "", "false", "7.5", "", "", "", "", ""]);
   assert.equal(rest.length, 0);
 });
 
@@ -56,8 +56,8 @@ test("JSON holds the same meals, with an explanation of each field", () => {
     exported(MEALS[0]!, "20:15", true),
     exported(MEALS[1]!, "08:00", false),
   ]);
-  assert.equal(data.version, 6);
-  assert.deepEqual(Object.keys(data.fields), [...Object.keys(data.meals[0]), "symptom", "intensity", "stool_type", "stool_note"]);
+  assert.equal(data.version, 7);
+  assert.deepEqual(Object.keys(data.fields), [...Object.keys(data.meals[0]), "symptom", "intensity", "stool_type", "stool_note", "medication"]);
 });
 
 test("Markdown has one section per day and keeps texts inside their item", () => {
@@ -79,8 +79,8 @@ test("snacks only export what is asked for them", () => {
   assert.match(markdown, /1 repas noté, 2 snacks, du/);
   assert.match(markdown, /### snack\n\n- time: 16:00\n- time_set_by_user: true\n- food: pomme\n\n### snack\n\n- time_set_by_user: false\n- food: noix\n$/);
   const [, , first, second] = readCsv(exportMeals("csv", meals, "fr", "2026-12-28").slice(1));
-  assert.deepEqual(first, ["2026-12-28", "snack", "16:00", "true", "", "", "pomme", "", "", "", "", "", "", "", ""]);
-  assert.deepEqual(second, ["2026-12-28", "snack", "", "false", "", "", "noix", "", "", "", "", "", "", "", ""]);
+  assert.deepEqual(first, ["2026-12-28", "snack", "16:00", "true", "", "", "pomme", "", "", "", "", "", "", "", "", ""]);
+  assert.deepEqual(second, ["2026-12-28", "snack", "", "false", "", "", "noix", "", "", "", "", "", "", "", "", ""]);
   const last = JSON.parse(exportMeals("json", meals, "fr", "2026-12-28")).meals[2];
   assert.deepEqual([last.slot, last.time, last.time_set_by_user, last.sleep_hours], ["snack", null, false, null]);
   const [added] = JSON.parse(exportMeals("json", [snack("snack-a", "pomme", "16:12", true)], "fr", "2026-12-28")).meals;
@@ -103,12 +103,26 @@ test("symptoms and stools are exported among the meals, in chronological order",
   assert.deepEqual(rows.slice(1).map((row) => [row[1], row[2]]), [
     ["dinner", "20:15"], ["stool", "07:15"], ["breakfast", "08:00"], ["symptom", "14:10"], ["symptom", "09:00"],
   ]);
-  assert.deepEqual(rows[5], ["2026-12-29", "symptom", "09:00", "false", "", "", "", "", "", "", "", "Vertiges, légers", "10", "", ""]);
+  assert.deepEqual(rows[5], ["2026-12-29", "symptom", "09:00", "false", "", "", "", "", "", "", "", "Vertiges, légers", "10", "", "", ""]);
 
   const json = JSON.parse(exportMeals("json", MEALS, "en", "2026-12-29", events));
   assert.equal(json.meals.length, 2);
   assert.deepEqual(json.symptoms[0], { day: "2026-12-28", time: "14:10", time_set_by_user: false, symptom: "bloating", intensity: 4 });
   assert.deepEqual(json.stools, [{ day: "2026-12-28", time: "07:15", time_set_by_user: true, stool_type: 6, stool_note: "deux\n# fois" }]);
+});
+
+test("medication is exported in the person's own words", () => {
+  const events: DayEvent[] = ["Smecta", "Paracétamol 1 g, le soir"].map((medication, i) =>
+    ({ id: `m${i}`, kind: "medication", day: "2026-12-28", time: `1${i}:30`, time_prefilled: i === 0, medication }));
+  const markdown = exportMeals("md", MEALS, "fr", "2026-12-28", events);
+  assert.match(markdown, /2 repas notés, 2 prises de médicament, du/);
+  assert.match(markdown, /### medication\n\n- time: 11:30\n- time_set_by_user: true\n- medication: Paracétamol 1 g, le soir\n$/);
+  assert.match(exportMeals("md", [], "en", "2026-12-28", events.slice(1)), /0 meals noted, 1 medication taken, from/);
+  assert.deepEqual(readCsv(exportMeals("csv", MEALS, "fr", "2026-12-28", events).slice(1)).at(-1),
+    ["2026-12-28", "medication", "11:30", "true", "", "", "", "", "", "", "", "", "", "", "", "Paracétamol 1 g, le soir"]);
+  const json = JSON.parse(exportMeals("json", MEALS, "en", "2026-12-28", events));
+  assert.deepEqual([json.meals.length, json.symptoms, json.stools], [2, [], []]);
+  assert.deepEqual(json.medications[0], { day: "2026-12-28", time: "10:30", time_set_by_user: false, medication: "Smecta" });
 });
 
 test("skipped meals say whether the user said so or it is a habit", () => {
@@ -131,7 +145,7 @@ test("skipped meals say whether the user said so or it is a habit", () => {
   assert.match(markdown, /### lunch\n\n- skipped: true\n- skipped_set_by_user: false\n\n### dinner\n\n- skipped: true\n- skipped_set_by_user: true\n- feeling: 3\/5\n/);
   assert.equal(markdown.match(/- skipped: false/g), null);
   const lunch = readCsv(exportMeals("csv", meals, "fr", "2026-12-29", [], habits).slice(1))[3];
-  assert.deepEqual(lunch, ["2026-12-28", "lunch", "", "", "true", "false", "", "", "", "", "", "", "", "", ""]);
+  assert.deepEqual(lunch, ["2026-12-28", "lunch", "", "", "true", "false", "", "", "", "", "", "", "", "", "", ""]);
 });
 
 test("an empty diary can be exported in both languages", () => {

@@ -1,4 +1,4 @@
-import type { AllowedEmails, ErrorCode, ExportFormat, Lang, PushDevice, User } from "../shared/api.ts";
+import type { AllowedEmails, ErrorCode, ExportFormat, FoodList, Lang, PushDevice, User } from "../shared/api.ts";
 import type { DayEvent } from "../shared/events.ts";
 import type { Meal, MealPatch, Slot } from "../shared/meals.ts";
 
@@ -77,7 +77,11 @@ export const requestCode = (email: string, lang: Lang) =>
 export const verifyCode = (email: string, code: string, lang: Lang) =>
   call<{ token: string; user: User }>("POST", "auth/verify", { email, code, lang });
 export const getUser = async () => (await call<{ user: User }>("GET", "auth/me")).user;
-export const saveProfile = (changes: Partial<Pick<User, "lang" | "habits">>) => call("PATCH", "me", changes);
+export const saveProfile = (changes: Partial<Pick<User, "lang" | "habits" | "suggestions">>) => call("PATCH", "me", changes);
+
+/** The common foods, or null if the version already known is the latest. */
+export const getFoods = async (lang: Lang, known = "") =>
+  (await call<{ list: FoodList | null }>("GET", `foods/${lang}?known=${known}`)).list;
 
 /** Everything noted between two days. */
 export const getNoted = (from: string, to: string) =>

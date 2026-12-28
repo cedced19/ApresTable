@@ -1,4 +1,4 @@
-// Symptoms and stools, with the time at which they happened.
+// Symptoms, stools and medication, with the time at which they happened.
 
 import { isDay, isTime } from "./days.ts";
 import { isAfterMidnight, isSnack, isText, USUAL_TIME, type Meal } from "./meals.ts";
@@ -11,6 +11,7 @@ export type Symptom = (typeof SYMPTOMS)[number];
 
 export const INTENSITIES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 export const MAX_SYMPTOM_NAME = 60;
+export const MAX_MEDICATION_NAME = 100;
 
 /** The Bristol stool scale: 1 = separate hard lumps, 7 = liquid. */
 export const STOOL_TYPES = [1, 2, 3, 4, 5, 6, 7] as const;
@@ -37,9 +38,14 @@ export interface StoolEvent extends Recorded {
   stool_type: StoolType;
   stool_note: string;
 }
-export type DayEvent = SymptomEvent | StoolEvent;
+export interface MedicationEvent extends Recorded {
+  kind: "medication";
+  /** The user's own words, often with the dose. */
+  medication: string;
+}
+export type DayEvent = SymptomEvent | StoolEvent | MedicationEvent;
 /** What is specific to each. */
-export type EventContent = Omit<SymptomEvent, keyof Recorded> | Omit<StoolEvent, keyof Recorded>;
+export type EventContent = Omit<SymptomEvent, keyof Recorded> | Omit<StoolEvent, keyof Recorded> | Omit<MedicationEvent, keyof Recorded>;
 
 /** Starts with the time, so that events sort in the order they were recorded. */
 export function newEventId(position = 0): string {
@@ -57,17 +63,21 @@ export function parseEvent(id: unknown, value: Record<string, unknown>): DayEven
   if (!isEventId(id) || !isDay(day) || !isTime(time) || typeof time_prefilled !== "boolean") return null;
   const recorded = { id, day, time, time_prefilled };
   const only = (...fields: string[]) => Object.keys(content).every((field) => fields.includes(field));
+  const isName = (name: unknown, max: number): name is string => typeof name === "string" && name.trim() !== "" && name.length <= max;
 
   if (kind === "symptom") {
     const { symptom, intensity } = content;
-    const named = typeof symptom === "string" && symptom.trim() !== "" && symptom.length <= MAX_SYMPTOM_NAME;
-    if (!only("symptom", "intensity") || !named || !INTENSITIES.includes(intensity as 1)) return null;
+    if (!only("symptom", "intensity") || !isName(symptom, MAX_SYMPTOM_NAME) || !INTENSITIES.includes(intensity as 1)) return null;
     return { ...recorded, kind, symptom, intensity: intensity as number };
   }
   if (kind === "stool") {
     const { stool_type, stool_note } = content;
     if (!only("stool_type", "stool_note") || !STOOL_TYPES.includes(stool_type as StoolType) || !isText(stool_note)) return null;
     return { ...recorded, kind, stool_type: stool_type as StoolType, stool_note };
+  }
+  if (kind === "medication") {
+    const { medication } = content;
+    return only("medication") && isName(medication, MAX_MEDICATION_NAME) ? { ...recorded, kind, medication } : null;
   }
   return null;
 }

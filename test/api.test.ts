@@ -9,6 +9,7 @@ import { Auth } from "../server/auth.ts";
 import { Database } from "../server/db.ts";
 import { Push } from "../server/push.ts";
 import { createApp } from "../server/routes.ts";
+import { DEFAULT_SUGGESTIONS, LANGS } from "../shared/api.ts";
 import { DEFAULT_HABITS } from "../shared/habits.ts";
 
 const ADMIN = "admin@example.com";
@@ -71,7 +72,7 @@ async function logIn(email: string, lang = "fr"): Promise<string> {
 test("the whole login, with the first language remembered", async () => {
   const token = await logIn("  Admin@Example.com ", "fr");
   assert.deepEqual((await call("GET", "/api/auth/me", token)).data, {
-    ok: true, user: { email: ADMIN, lang: "fr", habits: DEFAULT_HABITS, admin: true },
+    ok: true, user: { email: ADMIN, lang: "fr", habits: DEFAULT_HABITS, suggestions: DEFAULT_SUGGESTIONS, admin: true },
   });
   await logIn(ADMIN, "en");
   assert.equal(codes.get(ADMIN)!.lang, "fr", "the email uses the saved language");
@@ -88,6 +89,24 @@ test("the whole login, with the first language remembered", async () => {
   }
   const { data } = await call("GET", "/api/auth/me", token);
   assert.deepEqual([data.user.lang, data.user.habits], ["fr", habits]);
+});
+
+test("the suggestions can be chosen, and a list of common foods is only sent when it is new", async () => {
+  const token = await logIn(ADMIN);
+  const { user } = (await call("PATCH", "/api/me", token, { suggestions: { on: true, common: false } })).data;
+  assert.deepEqual(user.suggestions, { on: true, common: false });
+  assert.deepEqual((await call("GET", "/api/auth/me", token)).data.user.suggestions, { on: true, common: false });
+  for (const wrong of [null, {}, { on: true }, { on: 1, common: true }, { on: true, common: true, all: true }, true]) {
+    assert.equal((await call("PATCH", "/api/me", token, { suggestions: wrong })).status, 400, JSON.stringify(wrong));
+  }
+  for (const lang of LANGS) {
+    const { list } = (await call("GET", `/api/foods/${lang}`, token)).data;
+    assert.match(list.foods, /# breakfast\n/);
+    assert.equal((await call("GET", `/api/foods/${lang}?known=${list.version}`, token)).data.list, null);
+    assert.equal((await call("GET", `/api/foods/${lang}?known=old`, token)).data.list.version, list.version);
+  }
+  assert.equal((await call("GET", "/api/foods/de", token)).status, 404);
+  assert.equal((await call("GET", "/api/foods/fr")).status, 401);
 });
 
 test("asking for a code says nothing about who is allowed", async () => {

@@ -1,8 +1,9 @@
-import type { Lang, User } from "../shared/api.ts";
+import { DEFAULT_SUGGESTIONS, type User } from "../shared/api.ts";
 import { isDay, localDay } from "../shared/days.ts";
-import { DEFAULT_HABITS, type Habits } from "../shared/habits.ts";
+import { DEFAULT_HABITS } from "../shared/habits.ts";
 import { SLOTS } from "../shared/meals.ts";
 import { ApiError, getUser, hasToken, saveProfile, setToken, Unreachable, whenUnauthorized } from "./api.ts";
+import { forgetCommonFoods } from "./common-foods.ts";
 import { DayScreen, placeNow, type Place } from "./day.ts";
 import { guessLang, lang, t, useLang } from "./i18n/index.ts";
 import { loginScreen } from "./login.ts";
@@ -12,8 +13,13 @@ import { Store } from "./store.ts";
 
 const USER_KEY = "aprestable.user";
 /** Settings that the server has not received yet, for example those changed offline. */
-const LANG_KEY = "aprestable.lang-to-send";
-const HABITS_KEY = "aprestable.habits-to-send";
+const TO_SEND = {
+  lang: "aprestable.lang-to-send",
+  habits: "aprestable.habits-to-send",
+  suggestions: "aprestable.suggestions-to-send",
+};
+type Setting = keyof typeof TO_SEND;
+const SETTINGS = Object.keys(TO_SEND) as Setting[];
 const AWAY_LIMIT = 30 * 60_000;
 
 let user: User | null = null;
@@ -39,8 +45,7 @@ function showLogin(notice = "") {
   screen = null;
   setToken(null);
   rememberUser(null);
-  localStorage.removeItem(LANG_KEY);
-  localStorage.removeItem(HABITS_KEY);
+  for (const name of SETTINGS) localStorage.removeItem(TO_SEND[name]);
   show(loginScreen(notice, (token, loggedIn) => {
     setToken(token);
     openApp(loggedIn);
@@ -50,6 +55,7 @@ function showLogin(notice = "") {
 function logOut() {
   void turnOffReminders();
   store?.erase();
+  forgetCommonFoods();
   showLogin();
 }
 
@@ -58,7 +64,7 @@ function logOut() {
 function openApp(next: User, place?: Place) {
   rememberUser(next);
   useLang(next.lang);
-  store = new Store(next.email, next.habits);
+  store = new Store(next);
   showDay(place);
   void store.flush();
   void keepReminders(next.email);
@@ -67,38 +73,36 @@ function openApp(next: User, place?: Place) {
 function showDay(place?: Place) {
   screen = new DayScreen(store!, {
     openExport: () => openExport(store!),
-    openSettings: () => openSettings({ user: user!, store: store!, onLang: changeLang, onHabits: changeHabits, onLogOut: logOut }),
+    openSettings: () => openSettings({ user: user!, store: store!, onChange: changeSetting, onLogOut: logOut }),
   }, place);
   show(screen.root);
 }
 
-function changeLang(next: Lang) {
-  localStorage.setItem(LANG_KEY, next);
-  applyUser({ ...user!, lang: next });
-  void refreshUser();
-}
-
-function changeHabits(next: Habits) {
-  localStorage.setItem(HABITS_KEY, JSON.stringify(next));
-  applyUser({ ...user!, habits: next });
+function changeSetting<Name extends Setting>(name: Name, value: User[Name]) {
+  localStorage.setItem(TO_SEND[name], typeof value === "string" ? value : JSON.stringify(value));
+  applyUser({ ...user!, [name]: value });
   void refreshUser();
 }
 
 function applyUser(next: User) {
   const newLang = next.lang !== lang;
-  const newHabits = JSON.stringify(next.habits) !== JSON.stringify(user?.habits);
+  const settings = ({ habits, suggestions }: User) => JSON.stringify([habits, suggestions]);
+  const newSettings = !user || settings(next) !== settings(user);
   rememberUser(next);
   store!.habits = next.habits;
+  store!.suggestions = next.suggestions;
   if (newLang) {
     useLang(next.lang);
     showDay(screen?.place);
-  } else if (newHabits) screen!.goTo(screen!.place); // keeps the settings open
+  } else if (newSettings) screen!.goTo(screen!.place); // keeps the settings open
 }
 
-function waitingSettings(): Parameters<typeof saveProfile>[0] {
-  const newLang = localStorage.getItem(LANG_KEY) as Lang | null;
-  const newHabits = localStorage.getItem(HABITS_KEY);
-  return { ...(newLang && { lang: newLang }), ...(newHabits && { habits: JSON.parse(newHabits) as Habits }) };
+/** As they are written on the device. */
+function waitingSettings(): [Setting, string][] {
+  return SETTINGS.flatMap((name) => {
+    const text = localStorage.getItem(TO_SEND[name]);
+    return text === null ? [] : [[name, text]];
+  });
 }
 
 let refreshing = false;
@@ -110,15 +114,14 @@ async function refreshUser() {
   try {
     for (;;) {
       const waiting = waitingSettings();
-      if (waiting.lang || waiting.habits) {
-        await saveProfile(waiting);
-        const later = waitingSettings();
-        if (later.lang === waiting.lang) localStorage.removeItem(LANG_KEY);
-        if (JSON.stringify(later.habits) === JSON.stringify(waiting.habits)) localStorage.removeItem(HABITS_KEY);
+      if (waiting.length > 0) {
+        await saveProfile(Object.fromEntries(waiting.map(([name, text]) => [name, name === "lang" ? text : JSON.parse(text)])));
+        // Those changed again meanwhile still have to be sent.
+        for (const [name, text] of waiting) if (localStorage.getItem(TO_SEND[name]) === text) localStorage.removeItem(TO_SEND[name]);
         continue;
       }
       const fresh = await getUser();
-      if (localStorage.getItem(LANG_KEY) || localStorage.getItem(HABITS_KEY)) continue;
+      if (waitingSettings().length > 0) continue;
       if (user?.email === fresh.email) applyUser(fresh);
       break;
     }
@@ -202,7 +205,10 @@ function start() {
   if (location.search) history.replaceState(null, "", "/");
   if (hasToken() && saved) {
     // Open at once with what is on the device, then check the session.
-    openApp({ habits: DEFAULT_HABITS, ...JSON.parse(saved) }, toPlace(asked.get("day"), asked.get("meal"))); // an older version did not save habits
+    openApp(
+      { habits: DEFAULT_HABITS, suggestions: DEFAULT_SUGGESTIONS, ...JSON.parse(saved) }, // an older version did not save them
+      toPlace(asked.get("day"), asked.get("meal")),
+    );
     void refreshUser();
   } else {
     useLang(guessLang());

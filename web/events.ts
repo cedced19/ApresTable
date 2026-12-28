@@ -1,13 +1,16 @@
+// The pages to note symptoms, stools and medication, or to correct them.
+
 import { localDay, localTime } from "../shared/days.ts";
 import {
-  INTENSITIES, MAX_SYMPTOM_NAME, newEventId, STOOL_TYPES, SYMPTOMS,
-  type DayEvent, type EventContent, type StoolEvent, type StoolType, type Symptom, type SymptomEvent,
+  INTENSITIES, MAX_MEDICATION_NAME, MAX_SYMPTOM_NAME, newEventId, STOOL_TYPES, SYMPTOMS,
+  type DayEvent, type EventContent, type MedicationEvent, type StoolEvent, type StoolType, type Symptom, type SymptomEvent,
 } from "../shared/events.ts";
 import { MAX_TEXT } from "../shared/meals.ts";
 import { h, openPanel } from "./dom.ts";
 import { t } from "./i18n/index.ts";
 import { icon, type IconName } from "./icons.ts";
 import type { Store } from "./store.ts";
+import { plainText, usualNames } from "./suggestions.ts";
 
 /** 1 = mild, 4 = very strong. Gives the word and the colour of an intensity. */
 export function intensityLevel(intensity: number): 1 | 2 | 3 | 4 {
@@ -215,6 +218,77 @@ export function openStools(options: Options<StoolEvent>) {
     h("div", { class: "picks stool", role: "group", "aria-label": t.whichShape }, ...picks),
     note, h("div", { class: "panel-foot" }, time.element, button),
   );
+  update();
+}
+
+// --- medication ---
+
+/** How many of those already taken are proposed before typing. */
+const MAX_NAMES = 12;
+
+/** Notes what was taken, or corrects the one given. Those already noted are one tap away. */
+export function openMedication(options: Options<MedicationEvent>) {
+  const { store, day, edited } = options;
+  const names = usualNames(store.pastMedication(), day);
+  const same = (a: string, b: string) => plainText(a) === plainText(b);
+  const known = (name: string) => names.find((each) => same(each, name));
+  const chosen = new Set<string>();
+  const typed = () => input.value.replace(/\s+/g, " ").trim();
+
+  const picks = names.map((name) =>
+    h("button", {
+      type: "button", class: "name", "aria-pressed": "false",
+      onclick: () => {
+        if (chosen.has(name)) {
+          if (!edited) chosen.delete(name);
+        } else {
+          if (edited) chosen.clear();
+          chosen.add(name);
+          // What was typed was only to find it.
+          if (edited || plainText(name).includes(plainText(typed()))) input.value = "";
+        }
+        update();
+      },
+    }, icon("check"), h("span", {}, name)));
+
+  const input = h("input", {
+    type: "text", class: "other", maxlength: MAX_MEDICATION_NAME, autocomplete: "off",
+    "aria-label": t.whichMedication, placeholder: t.medicationHint,
+    oninput: () => {
+      if (edited) chosen.clear();
+      update();
+    },
+  });
+  const time = timeField(options, () => update());
+  const button = h("button", {
+    type: "button", class: "main", disabled: true,
+    onclick: () => {
+      const all = new Set(chosen);
+      if (typed()) all.add(known(typed()) ?? typed());
+      panel.close();
+      save(options, time.value(), [...all].map((medication) => ({ kind: "medication", medication })));
+    },
+  }, t.save);
+
+  const update = () => {
+    const search = plainText(typed());
+    const found = names.filter((name) => plainText(name).includes(search));
+    const proposed = (search !== "" && found.length > 0 ? found : names).slice(0, MAX_NAMES);
+    picks.forEach((pick, i) => {
+      pick.hidden = !proposed.includes(names[i]!) && !chosen.has(names[i]!);
+      pick.setAttribute("aria-pressed", String(chosen.has(names[i]!)));
+    });
+    showSave(button, chosen.size > 0 || typed() !== "", !time.isSet() && t.chooseTime);
+  };
+
+  const panel = openPanel(
+    edited ? t.editMedication : t.medication, t.close, icon("close"),
+    h("p", {}, t.whichMedication),
+    names.length > 0 && h("div", { class: "names", role: "group", "aria-label": t.medication }, ...picks),
+    input, h("div", { class: "panel-foot" }, time.element, button),
+  );
+  if (edited) chosen.add(known(edited.medication) ?? edited.medication);
+  if (names.length === 0) input.focus();
   update();
 }
 
