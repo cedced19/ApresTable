@@ -74,6 +74,8 @@ docker exec aprestable npm test
 docker exec aprestable npm run typecheck
 ```
 
+On Windows, always use this `watch` command rather than the server one below. It keeps the database in a Docker volume, separate from `data/`: SQLite can freeze the container when its file is in a Windows folder.
+
 ### Run it on a server
 
 ```bash
