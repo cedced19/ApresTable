@@ -2,7 +2,7 @@
 
 import { addDays, addMonths, localDay, monthOf } from "../shared/days.ts";
 import {
-  MAX_SLEEP, MAX_TEXT, nearestSlot, previousMeal, SLEEP_STEP, SLOTS,
+  MAX_SLEEP, MAX_TEXT, nearestSlot, previousMeal, SLEEP_STEP, SLOTS, USUAL_TIME,
   type Feeling, type MealPatch, type Slot,
 } from "../shared/meals.ts";
 import { monthView, weekStrip } from "./calendar.ts";
@@ -13,6 +13,12 @@ import type { Status, Store } from "./store.ts";
 
 const FEELINGS: Feeling[] = [5, 4, 3, 2, 1]; // green to red
 const MAX_LOADING = 3000;
+/** One-tap times. Any other time can be picked in the field next to them. */
+const TIME_CHOICES: Record<Slot, string[]> = {
+  breakfast: ["07:00", "07:30", "08:00", "08:30", "09:00"],
+  lunch: ["11:30", "12:00", "12:30", "13:00", "13:30"],
+  dinner: ["18:30", "19:00", "19:30", "20:00", "20:30"],
+};
 
 export interface Place {
   day: string;
@@ -216,6 +222,23 @@ function mealForm(store: Store, { day, slot }: Place): MealForm {
   const less = sleepButton("minus", t.lessSleep, -SLEEP_STEP);
   const more = sleepButton("plus", t.moreSleep, SLEEP_STEP);
 
+  // Without a time, the field shows the usual one as a hint: "vers 12:00".
+  const timeInput = h("input", {
+    type: "time", "aria-label": t.time,
+    oninput: () => edit({ time: timeInput.value || null }),
+  });
+  const clearTime = roundButton("close", t.clearTime, "clear-time", () => edit({ time: null }));
+  const timeField = h(
+    "span", { class: "time-field", "data-hint": t.aroundTime(shortTime(USUAL_TIME[slot])) }, timeInput, clearTime,
+  );
+  const times = TIME_CHOICES[slot].map((time) =>
+    h(
+      "button",
+      { type: "button", class: "time", onclick: () => edit({ time: current().time === time ? null : time }) },
+      shortTime(time),
+    ),
+  );
+
   const element = h(
     "div",
     { class: "form" },
@@ -234,6 +257,12 @@ function mealForm(store: Store, { day, slot }: Place): MealForm {
       sickness,
       h("div", { class: "row", role: "group", "aria-label": t.sleep }, icon("sleep"), h("span", { class: "grow" }, t.sleep), less, hours, more),
     ),
+    h(
+      "section",
+      { class: "card" },
+      h("div", { class: "row" }, icon("clock"), h("span", { class: "grow" }, t.time), timeField),
+      h("div", { class: "times", role: "group", "aria-label": t.time }, ...times),
+    ),
   );
 
   return {
@@ -248,6 +277,11 @@ function mealForm(store: Store, { day, slot }: Place): MealForm {
       less.disabled = content.sleep_hours <= 0;
       more.disabled = content.sleep_hours >= MAX_SLEEP;
 
+      if (timeInput.value !== (content.time ?? "")) timeInput.value = content.time ?? "";
+      timeField.classList.toggle("set", content.time !== null);
+      clearTime.hidden = content.time === null;
+      times.forEach((button, i) => button.setAttribute("aria-pressed", String(TIME_CHOICES[slot][i] === content.time)));
+
       const before = previousMeal(day, slot);
       const eaten = store.get(before.day, before.slot).content.food.trim();
       reminder.hidden = eaten === "";
@@ -255,6 +289,11 @@ function mealForm(store: Store, { day, slot }: Place): MealForm {
       reminder.replaceChildren(h("strong", {}, before.day === day ? t.sameDay(name) : t.dayBefore(name)), " ", eaten);
     },
   };
+}
+
+/** "08:00" as people write it: "8:00". */
+function shortTime(time: string): string {
+  return time.replace(/^0/, "");
 }
 
 function textArea(id: string, placeholder: string, onText: (text: string) => void): HTMLTextAreaElement {

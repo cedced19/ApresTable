@@ -3,7 +3,7 @@
 // nothing is lost if the phone closes the app or has no network.
 
 import { addDays, monthGrid } from "../shared/days.ts";
-import { emptyMeal, isEmpty, type MealContent, type MealPatch, type Slot } from "../shared/meals.ts";
+import { emptyMeal, isEmpty, type Meal, type MealContent, type MealPatch, type Slot } from "../shared/meals.ts";
 import { ApiError, getMeals, patchMeal, Unreachable } from "./api.ts";
 
 const SEND_DELAY = 600;
@@ -119,11 +119,11 @@ export class Store {
     else if (sent) this.#update("saved");
   }
 
-  #received(key: Key, patch: MealPatch, meal: MealContent | null) {
+  #received(key: Key, patch: MealPatch, meal: Meal | null) {
     const meals = this.#read("meals");
     if (meal) {
-      const { food, feeling, feeling_note, external_sickness, sleep_hours } = meal;
-      meals[key] = { food, feeling, feeling_note, external_sickness, sleep_hours };
+      const { day: _day, slot: _slot, ...content } = meal;
+      meals[key] = content;
     } else delete meals[key];
     this.#write("meals", meals);
 

@@ -150,6 +150,7 @@ test("invalid data is refused", async () => {
   for (const [path, body] of [
     ["/api/meals/2026-02-30/lunch", { food: "x" }], ["/api/meals/2026-12-28/snack", { food: "x" }],
     ["/api/meals/2026-12-28/lunch", { feeling: 9 }], ["/api/meals/2026-12-28/lunch", { sleep_hours: 25 }],
+    ["/api/meals/2026-12-28/lunch", { time: "25:00" }],
     ["/api/meals/2026-12-28/lunch", { food: "x".repeat(4001) }], ["/api/meals/2026-12-28/lunch", {}],
     ["/api/meals/2026-12-28/lunch", { user_id: 1 }], ["/api/meals/%E0%A4%A/lunch", { food: "x" }],
   ] as const) assert.equal((await call("PATCH", path, token, body)).status, 400, path);

@@ -7,6 +7,7 @@ import check from "./icons/check.svg";
 import chevronDown from "./icons/chevron-down.svg";
 import chevronLeft from "./icons/chevron-left.svg";
 import chevronRight from "./icons/chevron-right.svg";
+import clock from "./icons/clock.svg";
 import close from "./icons/close.svg";
 import dinner from "./icons/dinner.svg";
 import exportCsv from "./icons/export-csv.svg";
@@ -36,7 +37,7 @@ import sleep from "./icons/sleep.svg";
 import trash from "./icons/trash.svg";
 
 const SOURCES = {
-  breakfast, calendar, check, chevronDown, chevronLeft, chevronRight, close, dinner, export: exportIcon, exportCsv,
+  breakfast, calendar, check, chevronDown, chevronLeft, chevronRight, clock, close, dinner, export: exportIcon, exportCsv,
   exportJson, exportMarkdown, face1, face2, face3, face4, face5, feeling, food, language, lock, logout, lunch, mail,
   minus, people, plus, reload, savedOnPhone, settings, sickness, sleep, trash,
 };

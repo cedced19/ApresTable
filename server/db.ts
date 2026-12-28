@@ -43,9 +43,11 @@ const MIGRATIONS = [
     PRIMARY KEY (user_id, day, slot)
   ) STRICT, WITHOUT ROWID;
   `,
+  // Time of the meal, NULL as long as the user has not set it.
+  `ALTER TABLE meals ADD COLUMN time TEXT CHECK (time GLOB '[0-2][0-9]:[0-5][0-9]');`,
 ];
 
-const MEAL_COLUMNS = "day, slot, food, feeling, feeling_note, external_sickness, sleep_hours";
+const MEAL_COLUMNS = "day, slot, food, feeling, feeling_note, external_sickness, sleep_hours, time";
 // Meals of a day in the order they are eaten, not in alphabetical order.
 const MEAL_ORDER = "day, CASE slot WHEN 'breakfast' THEN 1 WHEN 'lunch' THEN 2 ELSE 3 END";
 
@@ -145,15 +147,16 @@ export class Database {
     const now = new Date().toISOString();
     this.#db
       .prepare(
-        `INSERT INTO meals (user_id, ${MEAL_COLUMNS}, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO meals (user_id, ${MEAL_COLUMNS}, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (user_id, day, slot) DO UPDATE SET
            food = excluded.food, feeling = excluded.feeling, feeling_note = excluded.feeling_note,
            external_sickness = excluded.external_sickness, sleep_hours = excluded.sleep_hours,
+           time = excluded.time,
            updated_at = excluded.updated_at`,
       )
       .run(
         userId, day, slot, meal.food, meal.feeling, meal.feeling_note,
-        meal.external_sickness ? 1 : 0, meal.sleep_hours, now, now,
+        meal.external_sickness ? 1 : 0, meal.sleep_hours, meal.time, now, now,
       );
     return meal;
   }
@@ -168,5 +171,6 @@ function toMeal(row: Record<string, unknown>): Meal {
     feeling_note: row.feeling_note as string,
     external_sickness: row.external_sickness === 1,
     sleep_hours: row.sleep_hours as number,
+    time: row.time as string | null,
   };
 }

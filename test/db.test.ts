@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { Database } from "../server/db.ts";
 
@@ -24,13 +25,53 @@ test("a meal starts from its default values and changes add up", () => {
   const { db, ana } = withUsers();
   assert.deepEqual(db.saveMeal(ana.id, "2026-12-28", "breakfast", { food: "café" }), {
     day: "2026-12-28", slot: "breakfast", food: "café", feeling: null, feeling_note: "",
-    external_sickness: false, sleep_hours: 8,
+    external_sickness: false, sleep_hours: 8, time: null,
   });
   db.saveMeal(ana.id, "2026-12-28", "breakfast", { feeling: 4, sleep_hours: 6.5 });
   const [meal] = db.meals(ana.id, "2026-12-28", "2026-12-28");
   assert.equal(meal?.food, "café", "a change to one field must not erase the others");
   assert.equal(meal?.feeling, 4);
   assert.equal(meal?.sleep_hours, 6.5);
+});
+
+test("the time is only stored when the user sets it", () => {
+  const { db, ana } = withUsers();
+  const save = (patch: object) => db.saveMeal(ana.id, "2026-12-28", "lunch", patch);
+  assert.equal(save({ food: "soupe" })?.time, null);
+  assert.equal(save({ time: "12:00" })?.time, "12:00");
+  assert.equal(save({ feeling: 3 })?.time, "12:00");
+  assert.equal(save({ time: null })?.time, null);
+});
+
+test("a database made before times existed keeps its meals", () => {
+  const folder = mkdtempSync(join(tmpdir(), "aprestable-"));
+  try {
+    const path = join(folder, "old.db");
+    const old = new DatabaseSync(path);
+    old.exec(`
+      CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, lang TEXT NOT NULL, created_at TEXT NOT NULL, last_login_at TEXT NOT NULL) STRICT;
+      CREATE TABLE allowed_emails (email TEXT PRIMARY KEY, added_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL) STRICT;
+      CREATE TABLE meals (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, day TEXT NOT NULL, slot TEXT NOT NULL,
+        food TEXT NOT NULL DEFAULT '', feeling INTEGER, feeling_note TEXT NOT NULL DEFAULT '',
+        external_sickness INTEGER NOT NULL DEFAULT 0, sleep_hours REAL NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (user_id, day, slot)
+      ) STRICT, WITHOUT ROWID;
+      INSERT INTO users VALUES (1, 'ana@example.com', 'fr', 'x', 'x');
+      INSERT INTO meals VALUES (1, '2026-12-28', 'breakfast', 'café', 4, 'bien', 0, 7.5, 'x', 'x');
+      PRAGMA user_version = 1;`);
+    old.close();
+    for (let opening = 0; opening < 2; opening++) {
+      const db = new Database(path);
+      assert.deepEqual(db.allMeals(1), [{
+        day: "2026-12-28", slot: "breakfast", food: "café", feeling: 4, feeling_note: "bien",
+        external_sickness: false, sleep_hours: 7.5, time: null,
+      }]);
+      db.close();
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });
 
 test("clearing a meal removes it", () => {

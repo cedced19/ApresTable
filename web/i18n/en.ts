@@ -43,6 +43,9 @@ export const en: Messages = {
   lessSleep: "Less sleep",
   moreSleep: "More sleep",
   hours: (value) => `${value} h`,
+  time: "Time of the meal",
+  aroundTime: (time) => `around ${time}`,
+  clearTime: "Clear the time",
 
   // saving
   saving: "Saving…",

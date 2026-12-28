@@ -57,7 +57,7 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
 /* --- main screen --- */
 
 .screen {
-  display: grid; gap: 14px; align-content: start;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start;
   max-width: 520px; margin: 0 auto; min-height: 100dvh;
   padding: 0 14px calc(24px + env(safe-area-inset-bottom));
 }
@@ -107,7 +107,7 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
 .tick { position: absolute; top: 6px; right: 8px; line-height: 0; }
 .tabs .tick .icon { width: 18px; height: 18px; stroke-width: 3; }
 
-.form { display: grid; gap: 14px; transition: opacity 0.15s; }
+.form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; transition: opacity 0.15s; }
 .form[inert] { opacity: 0.5; }
 .form .card { display: grid; gap: 12px; }
 #food { min-height: 84px; }
@@ -142,6 +142,27 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
 }
 [aria-checked="true"] .switch { background: var(--main); }
 [aria-checked="true"] .switch::after { transform: translateX(22px); }
+
+.form .card:has(> .times) { gap: 8px; padding: 6px 16px 14px; }
+.time-field { position: relative; display: block; }
+.time-field input {
+  width: 116px; height: 44px; padding: 0 10px; border-radius: 22px; text-align: center; font-weight: 650;
+  -webkit-appearance: none; appearance: none;
+}
+.time-field input::-webkit-date-and-time-value { text-align: center; }
+/* The whole field opens the time picker, not only its small clock. */
+.time-field input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: auto; height: auto; opacity: 0; cursor: pointer; }
+.time-field:not(.set, :focus-within) input { color: transparent; border-style: dashed; }
+.time-field:not(.set, :focus-within)::after {
+  content: attr(data-hint); position: absolute; inset: 0; display: grid; place-items: center;
+  color: var(--muted); font-size: 15px; pointer-events: none;
+}
+.time-field.set input { width: 128px; padding-right: 40px; border-color: var(--main); color: var(--main-dark); }
+.time-field .round { position: absolute; top: 0; right: 0; background: none; }
+.time-field .round .icon { width: 18px; height: 18px; }
+.times { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.time { min-height: 44px; border-radius: 14px; background: var(--pale); color: var(--main-dark); font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; }
+.time[aria-pressed="true"] { background: var(--main); color: var(--white); }
 
 .status { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 24px; font-size: 14px; color: var(--muted); }
 .status .icon { width: 18px; height: 18px; }
@@ -205,8 +226,13 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
   .date-button:hover { background: rgb(255 255 255 / 16%); }
   .day:hover:not(:disabled, [aria-pressed="true"]) .number { background: var(--soft); }
   .main:hover:not(:disabled) { background: var(--main-dark); }
+  .time:hover:not([aria-pressed="true"]) { background: var(--soft); }
   .choice:hover:not(:disabled, [aria-pressed="true"]) { background: var(--pale); }
   .round.filled:hover:not(:disabled) { background: var(--main-dark); }
+}
+@media (max-width: 350px) {
+  .row { gap: 6px; }
+  .row output { min-width: 46px; }
 }
 @media (min-width: 600px) {
   .panel { margin: auto; border-radius: 26px; }

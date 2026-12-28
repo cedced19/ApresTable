@@ -45,6 +45,9 @@ export const fr = {
   lessSleep: "Moins de sommeil",
   moreSleep: "Plus de sommeil",
   hours: (value: string) => `${value} h`,
+  time: "Heure du repas",
+  aroundTime: (time: string) => `vers ${time}`,
+  clearTime: "Effacer l'heure",
 
   // saving
   saving: "Enregistrement…",

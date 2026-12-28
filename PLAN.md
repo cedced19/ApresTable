@@ -66,6 +66,7 @@ The calendar combines the two reference apps:
 | `feeling_note` | Small text area, optional | Empty |
 | `external_sickness` | Switch with a thermometer icon | Off |
 | `sleep_hours` | − / + in steps of 0.5 h, with a bed icon | 8 for breakfast, 0 for lunch and dinner |
+| `time` | Optional. Five one-tap times around the usual hour (tap again to clear), or a field for the exact minute | Not set. Shown as "vers 12:00" |
 
 ### Behaviour
 
@@ -252,6 +253,7 @@ CREATE TABLE meals (
   feeling_note      TEXT NOT NULL DEFAULT '',
   external_sickness INTEGER NOT NULL DEFAULT 0 CHECK (external_sickness IN (0,1)),
   sleep_hours       REAL NOT NULL DEFAULT 0 CHECK (sleep_hours BETWEEN 0 AND 24),
+  time              TEXT,               -- 'HH:MM', NULL until the user sets it (added in schema version 2)
   created_at        TEXT NOT NULL,
   updated_at        TEXT NOT NULL,
   PRIMARY KEY (user_id, day, slot)
@@ -326,6 +328,8 @@ Every format uses the same field names. The Markdown and JSON explanations inclu
 
 - A missing meal means "not noted", not "skipped".
 - Sleep is prefilled (8 h at breakfast, 0 otherwise), so an 8 may simply not have been changed.
+
+Every format also gives a `time` and a `time_set_by_user`. When the user has not set a time, `time` is the usual one (08:00, 12:00 or 19:00) and `time_set_by_user` is `false`.
 
 The CSV has no explanation, since extra lines would break it in a spreadsheet.
 

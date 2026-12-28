@@ -6,11 +6,11 @@ import type { Meal } from "../shared/meals.ts";
 const MEALS: Meal[] = [
   {
     day: "2026-12-27", slot: "dinner", food: 'Crêpes "maison", cidre\n\n# pas un titre\r\nœufs', feeling: 2,
-    feeling_note: "ballonné, fatigué", external_sickness: true, sleep_hours: 0,
+    feeling_note: "ballonné, fatigué", external_sickness: true, sleep_hours: 0, time: "20:15",
   },
   {
     day: "2026-12-28", slot: "breakfast", food: "", feeling: null, feeling_note: "",
-    external_sickness: false, sleep_hours: 7.5,
+    external_sickness: false, sleep_hours: 7.5, time: null,
   },
 ];
 
@@ -35,24 +35,28 @@ test("CSV keeps accents, quotes, commas and line breaks", () => {
   const text = exportMeals("csv", MEALS, "fr", "2026-12-28");
   assert.equal(text.charCodeAt(0), 0xfeff);
   const [header, first, second, ...rest] = readCsv(text.slice(1));
-  assert.deepEqual(header, ["day", "slot", "food", "feeling", "feeling_note", "external_sickness", "sleep_hours"]);
-  assert.deepEqual(first, ["2026-12-27", "dinner", MEALS[0]!.food, "2", "ballonné, fatigué", "true", "0"]);
-  assert.deepEqual(second, ["2026-12-28", "breakfast", "", "", "", "false", "7.5"]);
+  assert.deepEqual(header, ["day", "slot", "time", "time_set_by_user", "food", "feeling", "feeling_note", "external_sickness", "sleep_hours"]);
+  assert.deepEqual(first, ["2026-12-27", "dinner", "20:15", "true", MEALS[0]!.food, "2", "ballonné, fatigué", "true", "0"]);
+  assert.deepEqual(second, ["2026-12-28", "breakfast", "08:00", "false", "", "", "", "false", "7.5"]);
   assert.equal(rest.length, 0);
 });
 
 test("JSON holds the same meals, with an explanation of each field", () => {
   const data = JSON.parse(exportMeals("json", MEALS, "en", "2026-12-28"));
-  assert.deepEqual(data.meals, MEALS);
-  assert.equal(data.version, 1);
-  assert.deepEqual(Object.keys(data.fields), Object.keys(MEALS[0]!));
+  assert.deepEqual(data.meals, [
+    { ...MEALS[0], time: "20:15", time_set_by_user: true },
+    { ...MEALS[1], time: "08:00", time_set_by_user: false },
+  ]);
+  assert.equal(data.version, 2);
+  assert.deepEqual(Object.keys(data.fields), Object.keys(data.meals[0]));
 });
 
 test("Markdown has one section per day and keeps texts inside their item", () => {
   const text = exportMeals("md", MEALS, "fr", "2026-12-28");
   assert.match(text, /2 repas notés, du 2026-12-27 au 2026-12-28\. Exporté le 2026-12-28\./);
-  assert.match(text, /## 2026-12-27 \(dimanche\)\n\n### dinner\n\n- food: Crêpes "maison", cidre\n  # pas un titre\n  œufs\n- feeling: 2\/5\n- feeling_note: ballonné, fatigué\n- external_sickness: true\n- sleep_hours: 0\n/);
-  assert.match(text, /## 2026-12-28 \(lundi\)\n\n### breakfast\n\n- sleep_hours: 7\.5\n$/);
+  assert.match(text, /## 2026-12-27 \(dimanche\)\n\n### dinner\n\n- time: 20:15\n- time_set_by_user: true\n- food: Crêpes "maison", cidre\n  # pas un titre\n  œufs\n- feeling: 2\/5\n- feeling_note: ballonné, fatigué\n- external_sickness: true\n- sleep_hours: 0\n/);
+  assert.match(text, /## 2026-12-28 \(lundi\)\n\n### breakfast\n\n- time: 08:00\n- time_set_by_user: false\n- sleep_hours: 7\.5\n$/);
+  assert.match(text, /false si l'heure est seulement l'heure habituelle/);
   assert.match(text, /n'a pas été noté/);
   assert.match(text, /un 8 peut simplement ne pas avoir été modifié/);
 });

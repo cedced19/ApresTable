@@ -10,6 +10,9 @@ export const MAX_TEXT = 4000;
 export const MAX_SLEEP = 24;
 export const SLEEP_STEP = 0.5;
 
+/** When each meal is assumed to take place, unless the user sets a time. */
+export const USUAL_TIME: Record<Slot, string> = { breakfast: "08:00", lunch: "12:00", dinner: "19:00" };
+
 export interface MealContent {
   food: string;
   /** How the time since the previous meal went, null when not answered. */
@@ -19,6 +22,8 @@ export interface MealContent {
   external_sickness: boolean;
   /** Hours slept since the previous meal. */
   sleep_hours: number;
+  /** "HH:MM", or null as long as the user has not set it. */
+  time: string | null;
 }
 
 export interface Meal extends MealContent {
@@ -40,6 +45,7 @@ export function emptyMeal(slot: Slot): MealContent {
     feeling_note: "",
     external_sickness: false,
     sleep_hours: slot === "breakfast" ? 8 : 0,
+    time: null,
   };
 }
 
@@ -50,13 +56,14 @@ export function isEmpty(slot: Slot, meal: MealContent): boolean {
     meal.feeling === null &&
     meal.feeling_note.trim() === "" &&
     !meal.external_sickness &&
-    meal.sleep_hours === emptyMeal(slot).sleep_hours
+    meal.sleep_hours === emptyMeal(slot).sleep_hours &&
+    meal.time === null
   );
 }
 
 /**
- * The meal closest to the given time, for meals at 8:00, 12:00 and 19:00. The
- * limits are the halfway points: 10:00 and 15:30.
+ * The meal whose usual time is the closest. The limits are the halfway points:
+ * 10:00 and 15:30.
  */
 export function nearestSlot(date: Date): Slot {
   const minutes = date.getHours() * 60 + date.getMinutes();
@@ -78,6 +85,7 @@ const checks: { [Field in keyof MealContent]: (value: unknown) => boolean } = {
   external_sickness: (value) => typeof value === "boolean",
   sleep_hours: (value) =>
     typeof value === "number" && value >= 0 && value <= MAX_SLEEP && Number.isInteger(value / SLEEP_STEP),
+  time: (value) => value === null || (typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)),
 };
 
 function isText(value: unknown): boolean {
