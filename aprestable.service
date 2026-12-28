@@ -1,0 +1,17 @@
+[Unit]
+Description=ApresTable
+After=syslog.target network.target
+
+[Service]
+User=cjung
+WorkingDirectory=/repos/ApresTable
+ExecStart=/home/cjung/.nvm/versions/node/v26.15.1/bin/node /repos/ApresTable/server/main.ts
+Restart=always
+RestartSec=10
+StandardOutput=syslog
+StandardError=syslog
+SyslogIdentifier=aprestable
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target
