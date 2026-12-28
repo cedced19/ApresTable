@@ -1,0 +1,363 @@
+# ApresTable: implementation plan
+
+A small installable web app to note, at each meal, what you eat and how you have felt since the last one. One account per person, French and English, data in SQLite, export ready for an LLM.
+
+Status: plan only, nothing is built yet.
+
+## 1. Decisions
+
+| Topic | Decision |
+|---|---|
+| Address | `https://aprestable.cedric-jung.eu`, after a first version on `http://localhost:8766` |
+| Accounts | Two administrators to begin with. They can allow other addresses from the settings screen. An account is created at first login |
+| Development | In Docker |
+| Node | Version 26 |
+| HTTPS | Caddy, set up by you. It is not part of this project |
+
+The README promises data "stored locally on your device with no mandatory account". Accounts and a SQLite database mean the data now lives on your server. The README is corrected in phase 8.
+
+## 2. What the user sees
+
+### Main screen
+
+There is one main screen. It opens on today, with the nearest meal already selected.
+
+```
+┌────────────────────────────────────────┐
+│ Aujourd'hui                     ⬇   ⚙  │  export, settings
+│ lundi 28 décembre ⌄                    │  tap: full month
+│                                        │
+│  lun  mar  mer  jeu  ven  sam  dim     │
+│ [28]  29   30   31    1    2    3      │
+│  ●●                                    │  one dot per meal
+│                                        │
+│ [🌅 Petit-déj ✓] [☀ Déjeuner] [🌙 Dîner]│
+│                                        │
+│ 🍴 Ce que je mange                     │
+│ ┌────────────────────────────────────┐ │
+│ │                                    │ │
+│ └────────────────────────────────────┘ │
+│                                        │
+│ ♥ Depuis le dernier repas              │
+│   Petit-déj : café, tartines           │  reminder, if filled in
+│    😄    🙂    😐    🙁    😣          │  green to red
+│ ┌ Un détail ? (facultatif) ──────────┐ │
+│ └────────────────────────────────────┘ │
+│                                        │
+│ 🌡 Malade, hors digestion        ( ○)  │
+│ 🛏 Sommeil depuis        −   0 h   +   │
+│                                        │
+│              ✓ Enregistré              │
+└────────────────────────────────────────┘
+```
+
+The calendar combines the two reference apps:
+
+- **From FoodLog:** the "Aujourd'hui" title, the date that opens the calendar, and the strip of seven days.
+- **From OpenNutriTracker:** the month grid with coloured dots under each day, and the selected day shown below it.
+- **Left out:** streaks, calories, trends, bottom tabs, the "+" button and extra categories.
+
+### Fields for each meal
+
+| Field | Control | Starting value |
+|---|---|---|
+| `food` | Text area | Empty |
+| `feeling` | Five faces, green (5) to red (1). Tap again to clear | None |
+| `feeling_note` | Small text area, optional | Empty |
+| `external_sickness` | Switch with a thermometer icon | Off |
+| `sleep_hours` | − / + in steps of 0.5 h, with a bed icon | 8 for breakfast, 0 for lunch and dinner |
+
+### Behaviour
+
+- **Nearest meal.** The reference times are 8:00, 12:00 and 19:00, on the phone's clock. That gives breakfast before 10:00, lunch from 10:00 to 15:29, and dinner from 15:30. The app always opens on the current date, so at 00:30 it shows the new day's breakfast; yesterday is one tap away.
+- **Coming back to the app.** A phone can keep an installed app in memory for days. If the date has changed, or after 30 minutes in the background, it returns to today and the nearest meal.
+- **No save button.** Changes save on their own and "Enregistré" appears. Opening a meal without changing anything saves nothing.
+- **Forgotten meals are fine.** No field is required and there are no reminders or warnings. Any past day can be filled in later. Future days are disabled.
+- **Clearing a meal** back to its starting values removes it.
+- **Calendar dots.** Up to three per day, one per meal, in the colour of the face. Grey means filled in without a face, and no dot means not filled in.
+
+### Other screens
+
+- **Login:** email, then the 6-digit code.
+- **Export:** a small panel with three choices, Markdown (for an LLM), CSV and JSON.
+- **Settings:** language, reload the cache (as in domotic-center), log out.
+- **Settings, for administrators only:** "Personnes autorisées", the list of allowed addresses, with a field to add one and a bin icon to remove one. The two administrators appear in the list but can't be removed there.
+
+### Look
+
+- Main colour is a dark cyan, `#0e7490`, with `#155e75` for emphasis and `#ecfeff` as a pale background. White text on `#0e7490` has a contrast of 5.4:1, above the 4.5:1 accessibility minimum.
+- Faces: `#15803d`, `#4d7c0f`, `#a16207`, `#c2410c`, `#b91c1c`. Each face also has its own expression and a text label, so colour is never the only cue.
+- Icons come from Lucide (free licence), copied into the code as SVG so they work offline. The emojis above are only placeholders.
+- System fonts, so nothing is loaded from Google.
+- Designed for a phone first, with touch targets of at least 44 px.
+
+## 3. Technical choices
+
+| Topic | Choice | Why |
+|---|---|---|
+| Server | TypeScript run directly by Node 26, using `node:http` | Node 26 runs TypeScript without a build step. |
+| Database | `node:sqlite`, Node's native driver | As requested. Nothing to compile for the server's ARM processor. |
+| Frontend | TypeScript without a framework, bundled by esbuild | Same approach as domotic-center, for a handful of screens. |
+| Email | `nodemailer` | Node has no built-in SMTP. This is the only runtime dependency, and it has none itself. |
+| Tests | `node:test` | Built in. |
+
+Development dependencies are `typescript` (type checking only), `esbuild`, `@types/node` and `@types/nodemailer`.
+
+In Node 26, running TypeScript is marked stable, but `node:sqlite` is still a release candidate, so all database code stays in one file. The tables below, saving over an existing meal, and the database's rejection of invalid values were tested on Node 26.15.1.
+
+### Docker
+
+The image is based on `node:26-alpine`, which exists for both your PC and the server's ARM processor. Two Compose files, as in domotic-center:
+
+| File | Use | Database |
+|---|---|---|
+| `docker-compose.yml` | Server | `./data` folder, easy to back up |
+| `docker-compose.dev.yml` | Added on your PC for development | Docker volume, because SQLite can be unreliable in a Windows folder shared with a container |
+
+Start development, then open `http://localhost:8766`:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml watch
+```
+
+- Changes in `server/`, `shared/` and `web/` are copied into the container, which rebuilds the frontend and restarts. A change in `package.json` rebuilds the image.
+- Tests and type checks also run in the container, so they use Node 26 even though the PC has Node 24.
+- `config.json` is mounted read-only and is never part of the image.
+- The port is only open on the machine itself (`127.0.0.1`), in development and on the server.
+
+### Files
+
+```
+Dockerfile  docker-compose.yml  docker-compose.dev.yml
+config.example.json     committed, no secrets
+config.json             ignored by git
+data/                   ignored by git, holds the database
+dist/                   ignored by git, built frontend
+server/
+  main.ts               startup and shutdown
+  config.ts             reads and checks config.json
+  db.ts                 schema and every SQL query
+  auth.ts               codes and tokens
+  mailer.ts             login email, French and English
+  routes.ts             API and static files
+  export.ts             Markdown, CSV, JSON
+shared/
+  meals.ts              types, starting values, validation, nearest meal
+web/
+  index.html  styles.css  manifest.webmanifest  icons
+  app.ts                startup and navigation
+  login.ts  day.ts  calendar.ts  settings.ts
+  store.ts              API calls, local copy, pending changes
+  icons.ts
+  i18n/fr.ts  i18n/en.ts  i18n/index.ts
+  sw.ts                 becomes /sw.js
+scripts/build.ts
+test/
+```
+
+## 4. Configuration and email sender
+
+`config.json` keeps the shape of the `auth` section in domotic-center, with `admins` instead of `mails`:
+
+```json
+{
+  "server": { "host": "0.0.0.0", "port": 8766 },
+  "database": "data/aprestable.db",
+  "auth": {
+    "admins": ["you@example.com"],
+    "sender": { "user": "robot@gmail.com", "pass": "gmail-app-password" },
+    "smtp": { "host": "smtp.gmail.com", "port": 587 },
+    "jwt_secret": "a-long-random-secret",
+    "otp_ttl_minutes": 5,
+    "token_validity_hours": 8760
+  }
+}
+```
+
+`0.0.0.0` is needed inside a container. Docker is what keeps the port private to the machine.
+
+Unlike domotic-center, this file must never be committed, because the README presents ApresTable as open source. The order matters:
+
+1. Commit `.gitignore` with `config.json`, `data/`, `dist/` and `node_modules/`.
+2. Check that `git check-ignore config.json` prints the file name.
+3. Only then create `config.json`, copying `auth.sender` and `auth.smtp` from `../domotic-center/config.json` without displaying the values.
+4. Generate a **new** `jwt_secret`. With a shared secret, an ApresTable login would also be accepted by domotic-center, which opens the garage doors.
+5. Put the two administrator addresses in `admins`. They are not written in this plan, for the same reason.
+
+`.dockerignore` lists `config.json` and `data/` too, so neither ends up in the Docker image.
+
+## 5. Login and accounts
+
+### Kept from domotic-center
+
+- Email, then a 6-digit code valid for 5 minutes, single use, cancelled after 5 wrong attempts.
+- Codes held in memory only.
+- A signed token (HS256 JWT) valid for one year, stored in `localStorage` and sent as `Authorization: Bearer`.
+- The same answer whether or not an address is allowed.
+- The same endpoints: `/api/auth/request`, `/api/auth/verify`, `/api/auth/me`.
+
+### Changed
+
+| In domotic-center | In ApresTable |
+|---|---|
+| Allowed addresses are only in `config.json` | Administrators are in `config.json`. The other addresses are in the database and managed from the settings screen |
+| Everyone shares the same data | A `users` row is created at first login, and every query is limited to that user |
+| Removing an address leaves its token valid for up to a year | Each request checks that the address is still allowed |
+| No limit on requested codes, and each new code resets the 5 attempts | One code per minute and five per hour for each address |
+| A failed email is ignored without a trace | The error is written to the server log |
+| Starting offline shows the login screen, because a network failure is treated like a refused token | Only a real refusal (401) logs you out |
+| The token is also accepted in the URL | Header only |
+| Email in French | Email in the user's language |
+
+### Allowed addresses
+
+- An address can log in if it is an administrator or in the `allowed_emails` table.
+- Only the two administrators can see or change the list. People they add get a normal account and can't add others.
+- Administrators see addresses only, never anyone else's meals.
+- Removing an address blocks it immediately, even if the person is logged in. Their meals are kept and come back if the address is added again.
+- No invitation is sent: the administrator tells the person to go to the site and log in.
+- The login screen says "if this address is allowed, a code is on its way", so someone who is not on the list isn't left waiting without a hint.
+
+## 6. Data
+
+```sql
+CREATE TABLE users (
+  id            INTEGER PRIMARY KEY,
+  email         TEXT NOT NULL UNIQUE,
+  lang          TEXT NOT NULL CHECK (lang IN ('fr','en')),
+  created_at    TEXT NOT NULL,
+  last_login_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE allowed_emails (
+  email      TEXT PRIMARY KEY,          -- lower case, no spaces
+  added_by   INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE meals (
+  user_id           INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day               TEXT NOT NULL,      -- 'YYYY-MM-DD', the user's local date
+  slot              TEXT NOT NULL CHECK (slot IN ('breakfast','lunch','dinner')),
+  food              TEXT NOT NULL DEFAULT '',
+  feeling           INTEGER CHECK (feeling BETWEEN 1 AND 5),   -- 5 = very good
+  feeling_note      TEXT NOT NULL DEFAULT '',
+  external_sickness INTEGER NOT NULL DEFAULT 0 CHECK (external_sickness IN (0,1)),
+  sleep_hours       REAL NOT NULL DEFAULT 0 CHECK (sleep_hours BETWEEN 0 AND 24),
+  created_at        TEXT NOT NULL,
+  updated_at        TEXT NOT NULL,
+  PRIMARY KEY (user_id, day, slot)
+) STRICT, WITHOUT ROWID;
+```
+
+- A forgotten meal simply has no row.
+- The phone sends its own date and the server never works out "today", which avoids time zone errors.
+- `PRAGMA user_version` holds the schema version, for later changes.
+- WAL mode and foreign keys are switched on at startup.
+
+## 7. API
+
+Answers keep the domotic-center shape: `{ "ok": true, … }` or `{ "ok": false, "error": "code_expired" }`. Errors are codes that the app translates.
+
+| Method and path | Purpose |
+|---|---|
+| `POST /api/auth/request` | `{ email, lang }`: sends the code |
+| `POST /api/auth/verify` | `{ email, code, lang }`: returns the token, creates the account if needed |
+| `GET /api/auth/me` | Email, language, and whether the user is an administrator |
+| `PATCH /api/me` | `{ lang }`: changes the language |
+| `GET /api/meals?from=…&to=…` | Meals between two dates |
+| `PUT /api/meals/:day/:slot` | Saves a whole meal, or removes it if everything is at its starting value |
+| `GET /api/export?format=md\|csv\|json` | All of the user's data |
+| `GET /api/allowed-emails` | Administrators: the list |
+| `POST /api/allowed-emails` | Administrators: `{ email }`, adds an address |
+| `DELETE /api/allowed-emails/:email` | Administrators: removes an address |
+
+The server itself refuses the last three to anyone who isn't an administrator; hiding the section on screen is not enough.
+
+For meals, it checks that the date exists, the meal name is known, the face is 1 to 5 or empty, sleep is 0 to 24 in half hours, and each text is at most 4,000 characters.
+
+User text is always displayed as text, never as HTML. A `Content-Security-Policy` header limits the page to its own files.
+
+## 8. Languages
+
+- `fr.ts` and `en.ts` share one type, so a missing translation fails the type check.
+- **First visit:** the browser's language decides. French if it starts with `fr`, otherwise English.
+- **First login:** that language is saved with the account. Later logins use the saved one, on any device.
+- **Settings:** changing it applies immediately and is saved to the account.
+- Dates use the browser's built-in formatting. Weeks start on Monday in both languages.
+
+## 9. Service worker and offline use
+
+`sw.ts` follows the domotic-center `sw.js`: one versioned cache, old caches deleted on activation, pages from the network first, other files from the cache first, and `/api/` never touched. The page also reloads once when a new version takes over.
+
+Two changes:
+
+- **Version number.** It is calculated from the built files instead of the git commit. There is no file to modify at each deployment, and it works in Docker, where git is absent.
+- **Error pages.** The original caches any page it receives, including a server error. Only successful pages are cached here.
+
+Both work on `http://localhost`, so they can be tested on the PC before the domain is ready.
+
+Offline entry is handled by the app rather than the service worker:
+
+1. Each change is written to `localStorage` first, then sent. Nothing is lost if the phone closes the app.
+2. Unsent changes go out when the connection returns or at the next launch. Until then the screen shows "Enregistré sur le téléphone".
+3. Months already viewed stay readable offline.
+4. Logging out erases this local copy. If changes are still unsent, the app asks first.
+
+If the same meal is edited on two devices, the last version to reach the server wins.
+
+## 10. Export
+
+The button downloads the whole history. On phones that support it, the share sheet opens instead, so the file can go straight to another app.
+
+- **Markdown:** a short explanation of the fields and scale, then one section per day. Meant to be pasted into an LLM.
+- **CSV:** one line per meal, UTF-8 with a marker so Excel shows accents correctly.
+- **JSON:** the same data, with a version number and a description of the fields.
+
+Every format uses the same field names. The Markdown and JSON explanations include two points an LLM would otherwise get wrong:
+
+- A missing meal means "not noted", not "skipped".
+- Sleep is prefilled (8 h at breakfast, 0 otherwise), so an 8 may simply not have been changed.
+
+The CSV has no explanation, since extra lines would break it in a spreadsheet.
+
+## 11. Phases
+
+Each phase ends with something that can be checked. Phases 1 to 7 run on `http://localhost:8766`.
+
+| Phase | Content | Done when |
+|---|---|---|
+| 1. Base | `.gitignore`, project setup, Docker, configuration, email sender copied (section 4) | The app answers on localhost from the container, a code change shows up without a manual restart, and `git status` does not show `config.json` |
+| 2. Database | Schema and queries | Tests pass, including: one user can never read or change another's meals. Data survives recreating the container |
+| 3. Login | Codes, tokens, email, accounts, allowed addresses | A real code arrives by email and logs you in; tests cover expiry, attempts, limits, a removed address, and a normal user being refused access to the list |
+| 4. Meals API | Read, save, clear | Tests pass for valid and invalid data |
+| 5. Screens | Login, day, calendar, settings, allowed addresses, both languages, icons | A meal can be noted in under 15 seconds in a phone-sized browser window, in both languages |
+| 6. Export | Three formats | Accents, line breaks and quotes come out correctly in each one |
+| 7. Installation and offline | Service worker, manifest, app icons, pending changes | With the network cut, the app opens, a meal can be entered, and it reaches the server once back online |
+| 8. Going live | Server, domain, README | The app is installed on a real phone from `https://aprestable.cedric-jung.eu`, and the phase 5 and 7 checks pass there too |
+
+A real phone has to wait for phase 8: `localhost` only exists on the PC, and installation needs HTTPS.
+
+You handle Caddy and the DNS record. On its side, the app answers in plain HTTP on `127.0.0.1:8766`, which Caddy can reach if it runs directly on the server. If Caddy runs in its own container, that address won't work: the two containers need a shared Docker network, and Caddy then points to the app by its service name. The production database starts empty, so test entries from the PC don't follow.
+
+Nearest-meal tests cover the edges: 09:59, 10:00, 15:29, 15:30, 23:59 and 00:30.
+
+### README corrections in phase 8
+
+- Privacy: data is on your own server, with an email account.
+- Entry: free text only (no tags), and one face instead of "energy, digestion, comfort, mood".
+- The `git clone` command contains a Markdown link and does not work as written, and its code block is never closed.
+- Replace the `npm install` and `npm start` steps with the Docker ones, and explain the configuration.
+
+## 12. Left out of the first version
+
+Snacks, photos, reminders, charts, built-in AI analysis, data import, dark mode and account deletion from the app.
+
+The first addition I would make is an automatic daily copy of the database, using the backup function in `node:sqlite`. Copying the file by hand while the server is running can give an incomplete copy.
+
+## References
+
+- [OpenNutriTracker](https://github.com/simonoppowa/OpenNutriTracker): diary screenshot
+- [FoodLog](https://play.google.com/store/apps/details?id=de.fylet.foodlog&hl=fr): store listing and screenshots
+- [Node 26: SQLite](https://nodejs.org/docs/latest-v26.x/api/sqlite.html) and [TypeScript](https://nodejs.org/docs/latest-v26.x/api/typescript.html)
+- `../domotic-center`: `auth/auth.go`, `server/auth.go`, `frontend/app.js`, `frontend/sw.js`, `docker-compose.windows.yml`
