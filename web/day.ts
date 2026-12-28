@@ -51,11 +51,10 @@ export class DayScreen {
   #tabs = h("div", { class: "tabs", role: "group" });
   #snacks = h("div", { class: "snacks" });
   #formPlace = h("div");
-  /** Only for today: symptoms and stools are recorded with the current time. */
   #record = h(
     "div", { class: "record" },
-    recordButton("symptoms", t.symptoms, () => openSymptoms(this.#store, { onSaved: () => this.#showTimeline() })),
-    recordButton("stool", t.stools, () => openStools(this.#store, () => this.#showTimeline())),
+    recordButton("symptoms", t.symptoms, () => openSymptoms(this.#newEvent())),
+    recordButton("stool", t.stools, () => openStools(this.#newEvent())),
   );
   #status = h("p", { class: "status", role: "status" });
   #timeline = h("section", { class: "timeline" });
@@ -104,10 +103,13 @@ export class DayScreen {
     this.#form.element.querySelector("textarea")?.focus();
   }
 
-  /** To see what was just recorded. */
-  #showTimeline() {
-    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    this.#timeline.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
+  /** Once saved, the timeline shows what was just recorded. */
+  #newEvent() {
+    const onSaved = () => {
+      const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      this.#timeline.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
+    };
+    return { store: this.#store, day: this.place.day, onSaved };
   }
 
   /** Gets fresh data, for example when the app comes back to the screen. */
@@ -178,7 +180,6 @@ export class DayScreen {
       h("button", { type: "button", class: "add-snack", "data-key": "add-snack", onclick: () => this.#addSnack() }, icon("plus"), t.addSnack),
     );
 
-    this.#record.hidden = day !== today;
     this.#form.update();
     showTimeline(this.#timeline, this.#store, day);
     showStatus(this.#status, this.#store.status);

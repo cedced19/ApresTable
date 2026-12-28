@@ -1,10 +1,12 @@
 import { chronological, isEvent, type DayEvent, type Entry } from "../shared/events.ts";
 import { isSnack, SLOTS, USUAL_TIME, type Meal } from "../shared/meals.ts";
 import { fill, h } from "./dom.ts";
-import { intensityLevel, openSymptoms, symptomIcon, symptomName } from "./events.ts";
+import { intensityLevel, openStools, openSymptoms, symptomIcon, symptomName } from "./events.ts";
 import { formatNumber, shortTime, t } from "./i18n/index.ts";
 import { icon, type IconName } from "./icons.ts";
 import type { Store } from "./store.ts";
+
+const shown = new WeakMap<HTMLElement, string>();
 
 /** Everything noted on a day, in the order it happened. */
 export function showTimeline(container: HTMLElement, store: Store, day: string) {
@@ -13,6 +15,10 @@ export function showTimeline(container: HTMLElement, store: Store, day: string) 
     .filter(({ noted }) => noted)
     .map(({ slot, content }): Meal => ({ day, slot, ...content }));
   const entries = chronological<Entry>([...meals, ...store.events(day)]);
+  // Left alone when nothing changed: a deletion may be waiting for its second tap.
+  const content = JSON.stringify([day, entries]);
+  if (shown.get(container) === content) return;
+  shown.set(container, content);
   fill(
     container,
     h("h2", { class: "heading" }, icon("timeline"), t.timeline),
@@ -48,21 +54,21 @@ function mealItem({ slot, time, food, feeling, feeling_note, external_sickness, 
 
 function eventItem(event: DayEvent, store: Store) {
   const symptom = event.kind === "symptom";
+  const { day } = event;
+  const open = () => (event.kind === "symptom" ? openSymptoms({ store, day, edited: event }) : openStools({ store, day, edited: event }));
   const name = symptom ? symptomName(event.symptom) : t.stools;
   const element = item(
     event.kind, shortTime(event.time), symptom ? symptomIcon(event.symptom) : `stool-${event.stool_type}`,
-    // A tap anywhere on a symptom opens it, the pencil shows that it can be changed.
-    h("h3", {}, symptom
-      ? h("button", { type: "button", class: "edit", "data-key": event.id, "aria-label": t.editEntry(name), onclick: () => openSymptoms(store, { edited: event }) }, name)
-      : name),
+    // A tap anywhere on it opens it, the pencil shows that it can be changed.
+    h("h3", {}, h("button", { type: "button", class: "edit", "data-key": event.id, "aria-label": t.editEntry(name), onclick: open }, name)),
     symptom
       ? h("p", { class: "intensity", "data-level": intensityLevel(event.intensity) },
           `${event.intensity}/10 · ${t.intensities[intensityLevel(event.intensity)]}`, icon("edit"))
-      : h("p", {}, t.stoolNames[event.stool_type]),
+      : h("p", { class: "shape" }, t.stoolNames[event.stool_type], icon("edit")),
     !symptom && event.stool_note !== "" && h("p", { class: "eaten" }, event.stool_note),
   );
 
-  // It could not be entered again with its time, so deleting takes two taps.
+  // Two taps, as it is easy to touch while scrolling.
   const bin = h("button", {
     type: "button", class: "round", "aria-label": t.deleteEntry(name), title: t.deleteEntry(name),
     onclick: () => {

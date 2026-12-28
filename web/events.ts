@@ -1,11 +1,11 @@
 import { localDay, localTime } from "../shared/days.ts";
 import {
   INTENSITIES, MAX_SYMPTOM_NAME, newEventId, STOOL_TYPES, SYMPTOMS,
-  type DayEvent, type EventContent, type StoolType, type Symptom, type SymptomEvent,
+  type DayEvent, type EventContent, type StoolEvent, type StoolType, type Symptom, type SymptomEvent,
 } from "../shared/events.ts";
 import { MAX_TEXT } from "../shared/meals.ts";
 import { h, openPanel } from "./dom.ts";
-import { shortTime, t } from "./i18n/index.ts";
+import { t } from "./i18n/index.ts";
 import { icon, type IconName } from "./icons.ts";
 import type { Store } from "./store.ts";
 
@@ -31,17 +31,51 @@ function proposed(text: string): Symptom | undefined {
   return SYMPTOMS.find((symptom) => t.symptomNames[symptom].toLowerCase() === text.toLowerCase());
 }
 
-/** Recorded with the time of now, which cannot be chosen or changed. */
-function record(store: Store, contents: EventContent[]) {
+/** Where the events go, and what is done once they are saved. */
+interface Options<Edited> {
+  store: Store;
+  day: string;
+  /** The one to correct, instead of adding new ones. */
+  edited?: Edited;
+  onSaved?: () => void;
+}
+
+/** Like for a snack: now by default, and to be chosen when adding to another day. */
+function timeField({ day, edited }: Options<DayEvent>, onInput: () => void) {
   const now = new Date();
+  const initial = edited?.time ?? (day === localDay(now) ? localTime(now) : "");
+  const input = h("input", {
+    type: "time", value: initial, "aria-label": t.eventTime,
+    oninput: () => {
+      field.classList.toggle("set", input.value !== "");
+      onInput();
+    },
+  });
+  const field = h("span", { class: initial ? "time-field set" : "time-field", "data-hint": t.unknownTime }, input);
+  return {
+    element: h("div", { class: "row" }, icon("clock"), h("span", { class: "grow" }, t.eventTime), field),
+    isSet: () => input.value !== "",
+    value: () => ({ time: input.value, time_prefilled: input.value === initial && (edited?.time_prefilled ?? true) }),
+  };
+}
+
+function save({ store, day, edited, onSaved }: Options<DayEvent>, time: { time: string; time_prefilled: boolean }, contents: EventContent[]) {
   store.saveEvents(contents.map((content, position) =>
-    ({ ...content, id: newEventId(position), day: localDay(now), time: localTime(now) }) as DayEvent));
+    ({ id: edited?.id ?? newEventId(position), day: edited?.day ?? day, ...time, ...content }) as DayEvent));
+  onSaved?.();
+}
+
+/** Says what is missing, once something is chosen. */
+function showSave(button: HTMLButtonElement, chosen: boolean, missing: string | false) {
+  button.disabled = !chosen || missing !== false;
+  button.textContent = (chosen && missing) || t.save;
 }
 
 // --- symptoms ---
 
 /** Notes one or several symptoms, or corrects the one given. */
-export function openSymptoms(store: Store, { edited, onSaved }: { edited?: SymptomEvent; onSaved?: () => void }) {
+export function openSymptoms(options: Options<SymptomEvent>) {
+  const { edited } = options;
   /** While correcting, choosing another symptom keeps the intensity. */
   let kept = edited?.intensity ?? null;
   const chosen = new Map<Symptom | "other", { row: HTMLElement; intensity: number | null }>();
@@ -85,30 +119,28 @@ export function openSymptoms(store: Store, { edited, onSaved }: { edited?: Sympt
     update();
   };
 
-  const save = h("button", {
+  const time = timeField(options, () => update());
+  const button = h("button", {
     type: "button", class: "main", disabled: true,
     onclick: () => {
       const symptoms = [...chosen].map(([key, { intensity }]) => {
         const typed = other.value.trim();
         return { kind: "symptom" as const, symptom: key === "other" ? (proposed(typed) ?? typed) : key, intensity: intensity! };
       });
-      if (edited) store.saveEvents([{ ...edited, ...symptoms[0]! }]);
-      else record(store, symptoms);
       panel.close();
-      onSaved?.();
+      save(options, time.value(), symptoms);
     },
   }, t.save);
   const update = () => {
     const missing = [...chosen.values()].some(({ intensity }) => intensity === null);
-    save.disabled = missing || chosen.size === 0;
-    save.textContent = missing ? t.chooseIntensity : t.save;
+    showSave(button, chosen.size > 0, missing ? t.chooseIntensity : !time.isSet() && t.chooseTime);
     picks.forEach((button, i) => button.setAttribute("aria-pressed", String(chosen.has(SYMPTOMS[i]!))));
   };
 
   const panel = openPanel(
     edited ? t.editSymptom : t.symptoms, t.close, icon("close"),
     h("div", { class: "picks symptom", role: "group", "aria-label": t.symptoms }, ...picks),
-    other, scales, foot(save, edited && t.notedAt(shortTime(edited.time))),
+    other, scales, h("div", { class: "panel-foot" }, time.element, button),
   );
 
   if (!edited) return;
@@ -153,39 +185,39 @@ function scale(name: IconName, title: HTMLElement, initial: number | null, onPic
 
 // --- stools ---
 
-export function openStools(store: Store, onSaved: () => void) {
-  let chosen: StoolType | null = null;
+/** Notes a stool, or corrects the one given. */
+export function openStools(options: Options<StoolEvent>) {
+  const { edited } = options;
+  let chosen: StoolType | null = edited?.stool_type ?? null;
   const picks = STOOL_TYPES.map((type) =>
     pick(`stool-${type}`, t.stoolNames[type], () => {
       chosen = type;
-      picks.forEach((button, i) => button.setAttribute("aria-pressed", String(STOOL_TYPES[i] === type)));
-      save.disabled = false;
+      update();
     }));
   const note = h("textarea", { rows: 2, maxlength: MAX_TEXT, "aria-label": t.stoolNote, placeholder: t.stoolNote });
-  const save = h("button", {
+  note.value = edited?.stool_note ?? "";
+  const time = timeField(options, () => update());
+  const button = h("button", {
     type: "button", class: "main", disabled: true,
     onclick: () => {
-      record(store, [{ kind: "stool", stool_type: chosen!, stool_note: note.value.trim() }]);
       panel.close();
-      onSaved();
+      save(options, time.value(), [{ kind: "stool", stool_type: chosen!, stool_note: note.value.trim() }]);
     },
   }, t.save);
+  const update = () => {
+    showSave(button, chosen !== null, !time.isSet() && t.chooseTime);
+    picks.forEach((pick, i) => pick.setAttribute("aria-pressed", String(STOOL_TYPES[i] === chosen)));
+  };
 
   const panel = openPanel(
-    t.stools, t.close, icon("close"),
+    edited ? t.editStools : t.stools, t.close, icon("close"),
     h("p", {}, t.whichShape),
     h("div", { class: "picks stool", role: "group", "aria-label": t.whichShape }, ...picks),
-    note, foot(save),
+    note, h("div", { class: "panel-foot" }, time.element, button),
   );
+  update();
 }
-
-// --- both ---
 
 function pick(name: IconName, label: string, onclick: () => void) {
   return h("button", { type: "button", class: "pick", "aria-pressed": "false", onclick }, icon(name), h("span", {}, label));
-}
-
-/** Stays in sight while the choices scroll behind it. */
-function foot(save: HTMLElement, time = t.recordedNow) {
-  return h("div", { class: "panel-foot" }, h("p", {}, icon("clock"), time), save);
 }

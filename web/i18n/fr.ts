@@ -61,7 +61,8 @@ export const fr = {
   symptoms: "Symptômes",
   stools: "Selles",
   save: "Enregistrer",
-  recordedNow: "Noté à l'heure actuelle",
+  eventTime: "Heure",
+  chooseTime: "Choisissez l'heure",
   symptomNames: {
     bloating: "Ballonnements", cramps: "Crampes", nausea: "Nausées", heartburn: "Brûlures d'estomac",
     abdominal_pain: "Douleurs abdominales", heaviness: "Lourdeur d'estomac", burping: "Éructations", diarrhea: "Diarrhée",
@@ -69,10 +70,10 @@ export const fr = {
   } satisfies Record<Symptom, string>,
   otherSymptom: "Autre symptôme",
   editSymptom: "Modifier le symptôme",
-  notedAt: (time: string) => `Noté à ${time}`,
   intensity: "Intensité de 1 à 10",
   chooseIntensity: "Choisissez l'intensité de 1 à 10",
   intensities: { 1: "Léger", 2: "Moyen", 3: "Fort", 4: "Très fort" },
+  editStools: "Modifier les selles",
   whichShape: "Quelle forme correspond le mieux ?",
   stoolNames: {
     1: "Petites boules dures", 2: "Saucisse grumeleuse", 3: "Saucisse craquelée", 4: "Saucisse lisse", 5: "Morceaux mous",

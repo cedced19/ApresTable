@@ -12,8 +12,8 @@ export const EXPORT_TYPES: Record<ExportFormat, string> = {
 const MEAL_FIELDS = [
   "day", "slot", "time", "time_set_by_user", "food", "feeling", "feeling_note", "external_sickness", "sleep_hours",
 ] as const;
-const SYMPTOM_FIELDS = ["day", "time", "symptom", "intensity"] as const;
-const STOOL_FIELDS = ["day", "time", "stool_type", "stool_note"] as const;
+const SYMPTOM_FIELDS = ["day", "time", "time_set_by_user", "symptom", "intensity"] as const;
+const STOOL_FIELDS = ["day", "time", "time_set_by_user", "stool_type", "stool_note"] as const;
 const FIELDS = [...MEAL_FIELDS, "symptom", "intensity", "stool_type", "stool_note"] as const;
 
 type Field = (typeof FIELDS)[number];
@@ -26,13 +26,13 @@ export interface Diary {
 
 /**
  * Says whether the time comes from the user. Otherwise a meal gets its usual
- * time, and a snack the time it was added, if known. Fields that are not asked
+ * time, and the rest the time at which it was noted, if known. Fields that are not asked
  * for a snack are empty, so that they do not look like answers.
  */
 function toExported(entry: Entry): Exported {
   if (isEvent(entry)) {
-    const { id: _id, kind, ...event } = entry;
-    return { ...event, slot: kind };
+    const { id: _id, kind, time_prefilled, ...event } = entry;
+    return { ...event, slot: kind, time_set_by_user: !time_prefilled };
   }
   const { slot, time, time_prefilled, ...meal } = entry;
   const time_set_by_user = time !== null && !time_prefilled;
@@ -56,7 +56,7 @@ const TEXTS = {
       slot: "repas : breakfast (petit-déjeuner), lunch (déjeuner) ou dinner (dîner), ou snack. Un jour peut avoir plusieurs snacks",
       time: "heure du repas, du symptôme ou des selles (HH:MM). Après minuit, un dîner reste rattaché au jour où la soirée a commencé",
       time_set_by_user:
-        "pour un repas ou un snack : true si la personne a indiqué l'heure elle-même. false si l'heure vient de l'application, donc approximative : l'heure habituelle du repas (08:00, 12:00 ou 19:00) ou, pour un snack, l'heure à laquelle il a été ajouté, ou rien si elle est inconnue",
+        "true si la personne a indiqué l'heure elle-même. false si l'heure vient de l'application, donc approximative : l'heure habituelle du repas (08:00, 12:00 ou 19:00) ou, pour un snack, un symptôme ou des selles, l'heure à laquelle ils ont été notés, ou rien si elle est inconnue",
       food: "ce qui a été mangé à ce repas, en texte libre",
       feeling:
         "ressenti depuis le repas précédent (snacks non comptés), de 1 (très mal) à 5 (très bien). Il décrit donc la période avant ce repas, pas l'effet de ce repas",
@@ -74,7 +74,7 @@ const TEXTS = {
       "Un repas absent n'a pas été noté. Cela ne veut pas dire qu'il a été sauté.",
       "Un ressenti absent n'a pas été renseigné.",
       "Pour un snack, seuls le contenu et l'heure sont demandés.",
-      "Un symptôme ou des selles portent toujours l'heure à laquelle la personne les a notés. Ne rien avoir noté ne veut pas dire qu'il n'y a rien eu.",
+      "L'absence de symptôme ou de selles ne veut pas dire qu'il n'y a rien eu, seulement que rien n'a été noté.",
       "Tout est dans l'ordre chronologique.",
       "sleep_hours est prérempli (8 au petit-déjeuner, 0 aux autres repas) : un 8 peut simplement ne pas avoir été modifié.",
     ],
@@ -93,7 +93,7 @@ const TEXTS = {
       slot: "meal: breakfast, lunch or dinner, or snack. A day can have several snacks",
       time: "time of the meal, symptom or stool (HH:MM). After midnight, a dinner still belongs to the day the evening started",
       time_set_by_user:
-        "for a meal or a snack: true if the person entered the time. false if it comes from the app, so an approximation: the usual time of the meal (08:00, 12:00 or 19:00) or, for a snack, the time it was added, or nothing if unknown",
+        "true if the person entered the time. false if it comes from the app, so an approximation: the usual time of the meal (08:00, 12:00 or 19:00) or, for a snack, a symptom or a stool, the time at which it was noted, or nothing if unknown",
       food: "what was eaten at this meal, as free text",
       feeling:
         "how the person felt since the previous meal (not counting snacks), from 1 (very bad) to 5 (very good). It describes the time before this meal, not the effect of this meal",
@@ -111,7 +111,7 @@ const TEXTS = {
       "A missing meal was not noted. It does not mean that the meal was skipped.",
       "A missing feeling was not answered.",
       "For a snack, only the food and the time are asked.",
-      "A symptom or a stool always has the time at which the person noted it. Nothing noted does not mean that nothing happened.",
+      "No symptom or stool does not mean that nothing happened, only that nothing was noted.",
       "Everything is in chronological order.",
       "sleep_hours is prefilled (8 for breakfast, 0 for the other meals): an 8 may simply not have been changed.",
     ],
@@ -185,8 +185,9 @@ function toJson(entries: Entry[], lang: Lang, today: string): string {
     rows.filter((row) => keep(row.slot)).map((row) => Object.fromEntries(names.map((name) => [name, row[name]])));
   const diary = {
     format: "aprestable",
-    // Version 2 added time and time_set_by_user, 3 added snacks, 4 added symptoms and stools.
-    version: 4,
+    // Version 2 added time and time_set_by_user, 3 added snacks, 4 added symptoms
+    // and stools, 5 added time_set_by_user to them.
+    version: 5,
     title, exported_on: today, fields, notes,
     meals: list(MEAL_FIELDS, (slot) => slot !== "symptom" && slot !== "stool"),
     symptoms: list(SYMPTOM_FIELDS, (slot) => slot === "symptom"),

@@ -55,7 +55,7 @@ test("JSON holds the same meals, with an explanation of each field", () => {
     exported(MEALS[0]!, "20:15", true),
     exported(MEALS[1]!, "08:00", false),
   ]);
-  assert.equal(data.version, 4);
+  assert.equal(data.version, 5);
   assert.deepEqual(Object.keys(data.fields), [...Object.keys(data.meals[0]), "symptom", "intensity", "stool_type", "stool_note"]);
 });
 
@@ -88,26 +88,26 @@ test("snacks only export what is asked for them", () => {
 
 test("symptoms and stools are exported among the meals, in chronological order", () => {
   const events: DayEvent[] = [
-    { id: "b", kind: "symptom", day: "2026-12-28", time: "14:10", symptom: "bloating", intensity: 4 },
-    { id: "a", kind: "stool", day: "2026-12-28", time: "07:15", stool_type: 6, stool_note: "deux\n# fois" },
-    { id: "c", kind: "symptom", day: "2026-12-29", time: "09:00", symptom: "Vertiges, légers", intensity: 10 },
+    { id: "b", kind: "symptom", day: "2026-12-28", time: "14:10", time_prefilled: true, symptom: "bloating", intensity: 4 },
+    { id: "a", kind: "stool", day: "2026-12-28", time: "07:15", time_prefilled: false, stool_type: 6, stool_note: "deux\n# fois" },
+    { id: "c", kind: "symptom", day: "2026-12-29", time: "09:00", time_prefilled: true, symptom: "Vertiges, légers", intensity: 10 },
   ];
   const markdown = exportMeals("md", MEALS, "fr", "2026-12-29", events);
   assert.match(markdown, /2 repas notés, 2 symptômes, 1 passage aux toilettes, du 2026-12-27 au 2026-12-29/);
-  assert.match(markdown, /### stool\n\n- time: 07:15\n- stool_type: 6\n- stool_note: deux\n  # fois\n\n### breakfast\n/);
-  assert.match(markdown, /- sleep_hours: 7\.5\n\n### symptom\n\n- time: 14:10\n- symptom: bloating\n- intensity: 4\/10\n\n## 2026-12-29/);
+  assert.match(markdown, /### stool\n\n- time: 07:15\n- time_set_by_user: true\n- stool_type: 6\n- stool_note: deux\n  # fois\n\n### breakfast\n/);
+  assert.match(markdown, /- sleep_hours: 7\.5\n\n### symptom\n\n- time: 14:10\n- time_set_by_user: false\n- symptom: bloating\n- intensity: 4\/10\n\n## 2026-12-29/);
   assert.match(markdown, /bloating \(ballonnements\)/);
 
   const rows = readCsv(exportMeals("csv", MEALS, "fr", "2026-12-29", events).slice(1));
   assert.deepEqual(rows.slice(1).map((row) => [row[1], row[2]]), [
     ["dinner", "20:15"], ["stool", "07:15"], ["breakfast", "08:00"], ["symptom", "14:10"], ["symptom", "09:00"],
   ]);
-  assert.deepEqual(rows[5], ["2026-12-29", "symptom", "09:00", "", "", "", "", "", "", "Vertiges, légers", "10", "", ""]);
+  assert.deepEqual(rows[5], ["2026-12-29", "symptom", "09:00", "false", "", "", "", "", "", "Vertiges, légers", "10", "", ""]);
 
   const json = JSON.parse(exportMeals("json", MEALS, "en", "2026-12-29", events));
   assert.equal(json.meals.length, 2);
-  assert.deepEqual(json.symptoms[0], { day: "2026-12-28", time: "14:10", symptom: "bloating", intensity: 4 });
-  assert.deepEqual(json.stools, [{ day: "2026-12-28", time: "07:15", stool_type: 6, stool_note: "deux\n# fois" }]);
+  assert.deepEqual(json.symptoms[0], { day: "2026-12-28", time: "14:10", time_set_by_user: false, symptom: "bloating", intensity: 4 });
+  assert.deepEqual(json.stools, [{ day: "2026-12-28", time: "07:15", time_set_by_user: true, stool_type: 6, stool_note: "deux\n# fois" }]);
 });
 
 test("an empty diary can be exported in both languages", () => {

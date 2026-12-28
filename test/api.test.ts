@@ -150,7 +150,7 @@ test("symptoms and stools are added, read, deleted, and private", async () => {
   await call("POST", "/api/allowed-emails", admin, { email: "third@example.com" });
   const other = await logIn("third@example.com");
   const range = "/api/meals?from=2026-10-05&to=2026-10-05";
-  const symptom = { kind: "symptom", day: "2026-10-05", time: "14:10", symptom: "nausea", intensity: 7 };
+  const symptom = { kind: "symptom", day: "2026-10-05", time: "14:10", time_prefilled: true, symptom: "nausea", intensity: 7 };
   assert.equal((await call("PUT", "/api/events/x-1", admin, symptom)).status, 200);
   assert.equal((await call("PUT", "/api/events/x-1", admin, symptom)).status, 200, "sent twice");
   assert.deepEqual((await call("GET", range, admin)).data.events, [{ id: "x-1", ...symptom }]);

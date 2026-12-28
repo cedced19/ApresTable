@@ -1,5 +1,4 @@
-// Symptoms and stools. They are recorded with the time at which they are noted,
-// which never changes. A symptom can be corrected afterwards, and both deleted.
+// Symptoms and stools, with the time at which they happened.
 
 import { isDay, isTime } from "./days.ts";
 import { isSnack, isText, USUAL_TIME, type Meal } from "./meals.ts";
@@ -23,6 +22,8 @@ interface Recorded {
   day: string;
   /** "HH:MM" */
   time: string;
+  /** The app filled in the time and the user has not changed it. */
+  time_prefilled: boolean;
 }
 export interface SymptomEvent extends Recorded {
   kind: "symptom";
@@ -37,7 +38,7 @@ export interface StoolEvent extends Recorded {
   stool_note: string;
 }
 export type DayEvent = SymptomEvent | StoolEvent;
-/** What the user fills in. The rest is added when it is recorded. */
+/** What is specific to each. */
 export type EventContent = Omit<SymptomEvent, keyof Recorded> | Omit<StoolEvent, keyof Recorded>;
 
 /** Starts with the time, so that events sort in the order they were recorded. */
@@ -51,20 +52,22 @@ export function isEventId(value: unknown): value is string {
 
 /** Checks what a client sent. Returns null if anything is missing, unknown or invalid. */
 export function parseEvent(id: unknown, value: Record<string, unknown>): DayEvent | null {
-  const { kind, day, time, ...content } = value;
-  if (!isEventId(id) || !isDay(day) || !isTime(time)) return null;
+  // An app that was offline during an update can still send events without time_prefilled.
+  const { kind, day, time, time_prefilled = true, ...content } = value;
+  if (!isEventId(id) || !isDay(day) || !isTime(time) || typeof time_prefilled !== "boolean") return null;
+  const recorded = { id, day, time, time_prefilled };
   const only = (...fields: string[]) => Object.keys(content).every((field) => fields.includes(field));
 
   if (kind === "symptom") {
     const { symptom, intensity } = content;
     const named = typeof symptom === "string" && symptom.trim() !== "" && symptom.length <= MAX_SYMPTOM_NAME;
     if (!only("symptom", "intensity") || !named || !INTENSITIES.includes(intensity as 1)) return null;
-    return { id, kind, day, time, symptom, intensity: intensity as number };
+    return { ...recorded, kind, symptom, intensity: intensity as number };
   }
   if (kind === "stool") {
     const { stool_type, stool_note } = content;
     if (!only("stool_type", "stool_note") || !STOOL_TYPES.includes(stool_type as StoolType) || !isText(stool_note)) return null;
-    return { id, kind, day, time, stool_type: stool_type as StoolType, stool_note };
+    return { ...recorded, kind, stool_type: stool_type as StoolType, stool_note };
   }
   return null;
 }

@@ -103,25 +103,27 @@ test("a day can have several snacks, listed after the meals and by time", () => 
   assert.throws(() => save("brunch" as Slot, { food: "x" }), /CHECK/);
 });
 
-test("symptoms and stools are recorded once, keep their time, and are private", () => {
+test("symptoms and stools are recorded once, can be corrected, and are private", () => {
   const { db, ana, bob } = withUsers();
-  const symptom: DayEvent = { id: "b", kind: "symptom", day: "2026-12-28", time: "14:10", symptom: "Vertiges", intensity: 4 };
-  const stool: DayEvent = { id: "a", kind: "stool", day: "2026-12-28", time: "09:05", stool_type: 7, stool_note: "" };
+  const symptom: DayEvent = { id: "b", kind: "symptom", day: "2026-12-28", time: "14:10", time_prefilled: true, symptom: "Vertiges", intensity: 4 };
+  const stool: DayEvent = { id: "a", kind: "stool", day: "2026-12-28", time: "09:05", time_prefilled: true, stool_type: 7, stool_note: "" };
   db.saveEvent(ana.id, symptom);
   db.saveEvent(ana.id, stool);
   db.saveEvent(bob.id, { ...symptom, intensity: 1 });
   assert.deepEqual(db.events(ana.id, "2026-12-28", "2026-12-28"), [stool, symptom]);
-  // Corrected: neither the time, nor a stool, nor what the event is, nor someone else's.
-  db.saveEvent(ana.id, { ...symptom, day: "2026-12-30", time: "20:00", symptom: "nausea", intensity: 9 });
-  db.saveEvent(ana.id, { ...stool, stool_type: 1 });
+  // Everything can be corrected but the day and the kind, and only one's own.
+  const better: DayEvent = { ...symptom, time: "08:30", time_prefilled: false, symptom: "nausea", intensity: 9 };
+  const softer: DayEvent = { ...stool, stool_type: 1, stool_note: "sec" };
+  db.saveEvent(ana.id, { ...better, day: "2026-12-30" });
+  db.saveEvent(ana.id, softer);
   db.saveEvent(ana.id, { ...symptom, id: "a" });
   db.saveEvent(ana.id, { ...stool, id: "b" });
-  assert.deepEqual(db.allEvents(ana.id), [stool, { ...symptom, symptom: "nausea", intensity: 9 }]);
+  assert.deepEqual(db.allEvents(ana.id), [better, softer]);
   assert.deepEqual(db.allEvents(bob.id), [{ ...symptom, intensity: 1 }]);
   assert.deepEqual(db.events(ana.id, "2026-12-29", "2026-12-30"), []);
   db.removeEvent(bob.id, "a");
   db.removeEvent(ana.id, "b");
-  assert.deepEqual([db.allEvents(ana.id), db.allEvents(bob.id).length], [[stool], 1]);
+  assert.deepEqual([db.allEvents(ana.id), db.allEvents(bob.id).length], [[softer], 1]);
   assert.throws(() => db.saveEvent(ana.id, { ...stool, id: "c", stool_type: 8 as 7 }), /CHECK/);
 });
 

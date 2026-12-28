@@ -90,6 +90,8 @@ const MIGRATIONS = [
   ) STRICT, WITHOUT ROWID;
   CREATE INDEX events_by_day ON events (user_id, day);
   `,
+  // Until then, their time was always the one at which they were noted.
+  `ALTER TABLE events ADD COLUMN time_prefilled INTEGER NOT NULL DEFAULT 1 CHECK (time_prefilled IN (0,1));`,
 ];
 
 const MEAL_COLUMNS = "day, slot, food, feeling, feeling_note, external_sickness, sleep_hours, time, time_prefilled";
@@ -212,7 +214,7 @@ export class Database {
   events(userId: number, from: string, to: string): DayEvent[] {
     return this.#db
       .prepare(
-        `SELECT id, day, time, symptom, intensity, stool_type, stool_note FROM events
+        `SELECT id, day, time, time_prefilled, symptom, intensity, stool_type, stool_note FROM events
          WHERE user_id = ? AND day BETWEEN ? AND ? ORDER BY day, time, id`,
       )
       .all(userId, from, to)
@@ -223,18 +225,24 @@ export class Database {
     return this.events(userId, "0000-00-00", "9999-99-99");
   }
 
-  /** Records an event, or corrects a symptom. Its day and time stay as they were. */
+  /** Records an event, or corrects it. Its day never changes, nor whether it is a symptom or a stool. */
   saveEvent(userId: number, event: DayEvent) {
     const [symptom, intensity, stoolType, stoolNote] =
       event.kind === "symptom" ? [event.symptom, event.intensity, null, null] : [null, null, event.stool_type, event.stool_note];
     this.#db
       .prepare(
-        `INSERT INTO events (user_id, id, day, time, symptom, intensity, stool_type, stool_note, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (user_id, id) DO UPDATE SET symptom = excluded.symptom, intensity = excluded.intensity
-         WHERE symptom IS NOT NULL AND excluded.symptom IS NOT NULL`,
+        `INSERT INTO events (user_id, id, day, time, time_prefilled, symptom, intensity, stool_type, stool_note, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (user_id, id) DO UPDATE SET
+           time = excluded.time, time_prefilled = excluded.time_prefilled,
+           symptom = excluded.symptom, intensity = excluded.intensity,
+           stool_type = excluded.stool_type, stool_note = excluded.stool_note
+         WHERE (symptom IS NULL) = (excluded.symptom IS NULL)`,
       )
-      .run(userId, event.id, event.day, event.time, symptom, intensity, stoolType, stoolNote, new Date().toISOString());
+      .run(
+        userId, event.id, event.day, event.time, event.time_prefilled ? 1 : 0,
+        symptom, intensity, stoolType, stoolNote, new Date().toISOString(),
+      );
   }
 
   removeEvent(userId: number, id: string) {
@@ -244,7 +252,7 @@ export class Database {
 
 function toEvent(row: Record<string, unknown>): DayEvent {
   const { id, day, time, symptom, intensity, stool_type, stool_note } = row as Record<string, string & number>;
-  const recorded = { id: id!, day: day!, time: time! };
+  const recorded = { id: id!, day: day!, time: time!, time_prefilled: row.time_prefilled === 1 };
   return symptom !== null
     ? { ...recorded, kind: "symptom", symptom: symptom!, intensity: intensity! }
     : { ...recorded, kind: "stool", stool_type: stool_type! as StoolType, stool_note: stool_note! };

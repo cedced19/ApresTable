@@ -33,7 +33,7 @@ There is one main screen. It opens on today, with the nearest meal already selec
 │                                        │
 │ [🌅 Petit-déj ✓] [☀ Déjeuner] [🌙 Dîner]│
 │ [🍎 16:00 · Pomme] [+ Ajouter un snack]│
-│ [  Symptômes     ] [  Selles          ]│  only for today
+│ [  Symptômes     ] [  Selles          ]│
 │                                        │
 │ 🍴 Ce que je mange                     │
 │ ┌────────────────────────────────────┐ │
@@ -86,9 +86,9 @@ Two buttons under the snack button each open a sub page:
 - **Symptoms:** eleven common ones and a field for another. Several can be chosen at once, and each needs its own intensity from 1 to 10.
 - **Stools:** one of the seven shapes of the Bristol scale, and an optional remark. No photos.
 
-They are recorded with the time at which they are saved. That time can't be chosen or changed, so the buttons only show on today's page. Noted offline, they keep their own time.
+The time is the current one unless the user sets another. As for a snack, on a past day it starts empty, and it has to be chosen before saving.
 
-In the timeline, tapping a symptom opens it again to change the symptom or its intensity, on any day. Its time stays the same. Symptoms and stools can also be deleted there, in two taps because they could not be entered again with their time.
+In the timeline, tapping a symptom or a stool opens it again to change anything, time included, on any day. A bin next to it deletes it in two taps, as it is easy to touch while scrolling.
 
 ### Timeline of the day
 
@@ -296,7 +296,8 @@ CREATE TABLE events (
   user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   id         TEXT NOT NULL,             -- made by the device, so that sending twice records once
   day        TEXT NOT NULL,
-  time       TEXT NOT NULL,             -- 'HH:MM', when it was noted
+  time       TEXT NOT NULL,             -- 'HH:MM'
+  time_prefilled INTEGER NOT NULL DEFAULT 1 CHECK (time_prefilled IN (0,1)), -- 0 when the user set the time (schema version 6)
   symptom    TEXT,                      -- a known one such as 'bloating', or the user's own words
   intensity  INTEGER CHECK (intensity BETWEEN 1 AND 10),
   stool_type INTEGER CHECK (stool_type BETWEEN 1 AND 7),       -- Bristol scale
@@ -323,7 +324,7 @@ Answers keep the domotic-center shape: `{ "ok": true, … }` or `{ "ok": false, 
 | `PATCH /api/me` | `{ lang }`: changes the language |
 | `GET /api/meals?from=…&to=…` | Meals, symptoms and stools between two dates |
 | `PATCH /api/meals/:day/:slot` | Saves the fields that changed, or removes the meal if everything is back to its starting value |
-| `PUT /api/events/:id` | Records a symptom or a stool. If it exists, only the symptom and its intensity can change |
+| `PUT /api/events/:id` | Records a symptom or a stool, or corrects it. Its day can't change |
 | `DELETE /api/events/:id` | Deletes it |
 | `GET /api/export?format=md\|csv\|json&today=…` | All of the user's data, dated with the user's own day |
 | `GET /api/allowed-emails` | Administrators: the list |
@@ -377,7 +378,7 @@ Every format uses the same field names. The Markdown and JSON explanations inclu
 - A missing meal means "not noted", not "skipped".
 - Sleep is prefilled (8 h at breakfast, 0 otherwise), so an 8 may simply not have been changed.
 
-Every format also gives a `time` and a `time_set_by_user`. When the user has not set a time, `time` is the usual one (08:00, 12:00 or 19:00) and `time_set_by_user` is `false`. A snack gets the time it was added, also with `false`, or an empty `time` if that is unknown. The fields it does not ask for are empty.
+Every format also gives a `time` and a `time_set_by_user`. When the user has not set a time, `time` is the usual one (08:00, 12:00 or 19:00) and `time_set_by_user` is `false`. A snack, a symptom or a stool gets the time at which it was noted, also with `false`, or an empty `time` for a snack if that is unknown. The fields it does not ask for are empty.
 
 Symptoms and stools have their own fields: `symptom`, `intensity`, `stool_type` and `stool_note`. In Markdown and CSV they are placed among the meals, in JSON they have their own lists.
 

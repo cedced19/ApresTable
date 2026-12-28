@@ -218,13 +218,15 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
 .fact.feeling-3 .icon { color: var(--feeling-3); }
 .fact.feeling-2 .icon { color: var(--feeling-2); }
 .fact.feeling-1 .icon { color: var(--feeling-1); }
-.entry.symptom .grow { position: relative; }
+/* The whole entry can be tapped, its time included. The bin stays above. */
 .edit { font-weight: inherit; text-align: left; }
-.edit::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+.edit::after { content: ""; position: absolute; inset: 0 0 8px; border-radius: 12px; }
+.entry .round, .confirm { position: relative; z-index: 1; }
+.shape { display: flex; align-items: center; gap: 6px; }
 .edit:focus-visible { outline: none; }
 .edit:focus-visible::after { outline: 3px solid var(--white); }
 .entry .grow > .intensity { display: flex; align-items: center; gap: 6px; justify-self: start; padding: 1px 10px; border-radius: 11px; background: var(--level); color: var(--white); font-size: 13px; font-weight: 650; }
-.intensity .icon { width: 14px; height: 14px; stroke-width: 2.5; }
+.intensity .icon, .shape .icon { width: 14px; height: 14px; stroke-width: 2.5; }
 [data-level="1"] { --level: var(--feeling-4); }
 [data-level="2"] { --level: var(--feeling-3); }
 [data-level="3"] { --level: var(--feeling-2); }
@@ -300,7 +302,7 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
 .panel textarea { overflow: auto; }
 .scales { display: grid; gap: 14px; }
 .scales:empty { display: none; }
-.panel .scale { gap: 6px; scroll-margin: 60px 0 110px; }
+.panel .scale { gap: 6px; scroll-margin: 60px 0 140px; }
 .scale .heading { font-size: 16px; overflow-wrap: anywhere; }
 .scale .heading .icon { color: var(--symptom); }
 .scale output { font-size: 14px; font-weight: 400; color: var(--muted); }
@@ -314,8 +316,8 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
   position: sticky; bottom: 0; display: grid; gap: 8px; margin: 0 -18px; padding: 10px 18px calc(16px + env(safe-area-inset-bottom));
   background: var(--white); border-top: 1px solid var(--soft);
 }
-.panel-foot p { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; }
-.panel-foot .icon { width: 16px; height: 16px; }
+.panel-foot .row { min-height: 44px; font-weight: 600; }
+.panel-foot .time-field.set input { width: 116px; padding: 0 10px; }
 .panel-foot .main:disabled { opacity: 1; background: #dfeaed; color: var(--muted); }
 
 /* Phones keep the hover style after a tap: only for a real pointer. */
