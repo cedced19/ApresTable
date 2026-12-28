@@ -1,10 +1,11 @@
-// The meals on this device: a copy of what the server has, plus the changes it
-// has not received yet. Everything is written to localStorage right away, so
+// What is on this device: a copy of what the server has, plus the changes it has
+// not received yet. Everything is written to localStorage right away, so
 // nothing is lost if the phone closes the app or has no network.
 
 import { addDays, monthGrid } from "../shared/days.ts";
+import type { DayEvent } from "../shared/events.ts";
 import { emptyMeal, isEmpty, isSnack, type Meal, type MealContent, type MealPatch, type Slot, type SnackSlot } from "../shared/meals.ts";
-import { ApiError, getMeals, patchMeal, Unreachable } from "./api.ts";
+import { addEvent, ApiError, getNoted, patchMeal, removeEvent, Unreachable } from "./api.ts";
 
 const SEND_DELAY = 600;
 const RETRY_DELAY = 20_000;
@@ -15,9 +16,17 @@ type Key = `${string}/${Slot}`;
 interface Stored {
   meals: Record<Key, MealContent>;
   pending: Record<Key, MealPatch>;
+  /** Symptoms and stools, by id. */
+  events: Record<string, DayEvent>;
+  /** Those to add, and null for those to delete. */
+  pendingEvents: Record<string, DayEvent | null>;
   /** Months already received at least once. */
   months: string[];
 }
+
+/** What can be downloaded again, unlike unsent changes. */
+const COPIES: (keyof Stored)[] = ["meals", "events", "months"];
+const UNSENT: (keyof Stored)[] = ["pending", "pendingEvents"];
 
 export class Store {
   status: Status = "idle";
@@ -27,11 +36,11 @@ export class Store {
   #prefix: string;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #sending: Promise<void> | null = null;
-  /** When each meal last changed here, to ignore older answers of the server. */
+  /** When each meal or event last changed here, to ignore older answers of the server. */
   #changes = new Map<string, number>();
   #clock = 0;
   /**
-   * Meals and months kept in memory: decoding years of meals for each day of
+   * The copies, kept in memory: decoding years of meals for each day of
    * the calendar would make typing slow. Unsent changes are always read again,
    * as another tab may have added some.
    */
@@ -56,22 +65,21 @@ export class Store {
     if (known) return known as Stored[Name];
     const text = localStorage.getItem(this.#prefix + name);
     const value = (text !== null ? JSON.parse(text) : name === "months" ? [] : {}) as Stored[Name];
-    if (name !== "pending") this.#memory[name] = value;
+    if (COPIES.includes(name)) this.#memory[name] = value;
     return value;
   }
 
   #write<Name extends keyof Stored>(name: Name, value: Stored[Name]) {
     const text = JSON.stringify(value);
     this.#snacksByDay = null;
-    if (name !== "pending") this.#memory[name] = value;
+    if (COPIES.includes(name)) this.#memory[name] = value;
     try {
       localStorage.setItem(this.#prefix + name, text);
     } catch {
-      // Storage is full. Meals can be downloaded again, unsent changes cannot.
-      localStorage.removeItem(this.#prefix + "meals");
-      localStorage.removeItem(this.#prefix + "months");
+      // Storage is full: make room for the unsent changes.
+      for (const copy of COPIES) localStorage.removeItem(this.#prefix + copy);
       this.#forget();
-      if (name === "pending") localStorage.setItem(this.#prefix + name, text);
+      if (UNSENT.includes(name)) localStorage.setItem(this.#prefix + name, text);
     }
   }
 
@@ -100,7 +108,29 @@ export class Store {
   }
 
   hasPending(): boolean {
-    return Object.keys(this.#read("pending")).length > 0;
+    return UNSENT.some((name) => Object.keys(this.#read(name)).length > 0);
+  }
+
+  /** The symptoms and stools of a day, in no particular order. */
+  events(day: string): DayEvent[] {
+    const pending = this.#read("pendingEvents");
+    const received = Object.values(this.#read("events")).filter((event) => event.day === day && !(event.id in pending));
+    return [...received, ...Object.values(pending).filter((event) => event?.day === day)] as DayEvent[];
+  }
+
+  addEvents(events: DayEvent[]) {
+    this.#changeEvents(Object.fromEntries(events.map((event) => [event.id, event])));
+  }
+
+  removeEvent(id: string) {
+    this.#changeEvents({ [id]: null });
+  }
+
+  #changeEvents(changes: Stored["pendingEvents"]) {
+    this.#write("pendingEvents", { ...this.#read("pendingEvents"), ...changes });
+    for (const id of Object.keys(changes)) this.#changes.set(id, ++this.#clock);
+    this.#update(navigator.onLine ? "saving" : "local");
+    this.#sendIn(SEND_DELAY);
   }
 
   isKnown(month: string): boolean {
@@ -134,13 +164,18 @@ export class Store {
     const refused = new Set<string>();
     let sent = false;
     for (;;) {
-      const next = Object.entries(this.#read("pending")).find(([key]) => !refused.has(key)) as [Key, MealPatch] | undefined;
-      if (!next) break;
-      const [key, patch] = next;
-      const [day, slot] = key.split("/") as [string, Slot];
+      const key = UNSENT.flatMap((name) => Object.keys(this.#read(name))).find((each) => !refused.has(each));
+      if (key === undefined) break;
+      const patch = this.#read("pending")[key as Key];
       try {
-        const meal = await patchMeal(day, slot, patch);
-        this.#received(key, patch, meal);
+        if (patch) {
+          const [day, slot] = key.split("/") as [string, Slot];
+          this.#received(key as Key, patch, await patchMeal(day, slot, patch));
+        } else {
+          const event = this.#read("pendingEvents")[key]!;
+          await (event === null ? removeEvent(key) : addEvent(event));
+          this.#eventReceived(key, event);
+        }
         sent = true;
       } catch (error) {
         if (error instanceof Unreachable) {
@@ -174,6 +209,19 @@ export class Store {
     this.#changes.set(key, ++this.#clock);
   }
 
+  #eventReceived(id: string, event: DayEvent | null) {
+    const events = { ...this.#read("events") };
+    if (event) events[id] = event;
+    else delete events[id];
+    this.#write("events", events);
+
+    // An event deleted while it was being sent still has to be deleted there.
+    const pending = this.#read("pendingEvents");
+    if ((pending[id] === null) === (event === null)) delete pending[id];
+    this.#write("pendingEvents", pending);
+    this.#changes.set(id, ++this.#clock);
+  }
+
   /** Gets a month, with the days around it shown in the calendar. */
   async load(month: string): Promise<boolean> {
     const grid = monthGrid(month);
@@ -182,7 +230,7 @@ export class Store {
     const start = this.#clock;
     let received;
     try {
-      received = await getMeals(from, to);
+      received = await getNoted(from, to);
     } catch (error) {
       if (error instanceof Unreachable || error instanceof ApiError) return false;
       throw error;
@@ -193,11 +241,16 @@ export class Store {
       const day = key.slice(0, 10);
       if (day >= from && day <= to && unchanged(key)) delete meals[key];
     }
-    for (const { day, slot, ...content } of received) {
+    for (const { day, slot, ...content } of received.meals) {
       const key: Key = `${day}/${slot}`;
       if (unchanged(key)) meals[key] = content;
     }
     this.#write("meals", meals);
+
+    const events = this.#read("events");
+    for (const { id, day } of Object.values(events)) if (day >= from && day <= to && unchanged(id)) delete events[id];
+    for (const event of received.events) if (unchanged(event.id)) events[event.id] = event;
+    this.#write("events", events);
     if (!this.isKnown(month)) this.#write("months", [...this.#read("months"), month]);
     this.onChange();
     return true;
@@ -206,7 +259,7 @@ export class Store {
   /** Forgets everything on this device, unsent changes included. */
   erase() {
     clearTimeout(this.#timer);
-    for (const name of ["meals", "pending", "months"]) localStorage.removeItem(this.#prefix + name);
+    for (const name of [...COPIES, ...UNSENT]) localStorage.removeItem(this.#prefix + name);
     this.#forget();
   }
 

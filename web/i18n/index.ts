@@ -32,6 +32,11 @@ export function formatNumber(value: number): string {
   return new Intl.NumberFormat(locale()).format(value);
 }
 
+/** "08:00" as people write it: "8:00". */
+export function shortTime(time: string): string {
+  return time.replace(/^0/, "");
+}
+
 export function capitalize(text: string): string {
   return text.charAt(0).toLocaleUpperCase(lang) + text.slice(1);
 }

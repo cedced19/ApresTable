@@ -35,12 +35,51 @@ import settings from "./icons/settings.svg";
 import sickness from "./icons/sickness.svg";
 import sleep from "./icons/sleep.svg";
 import snack from "./icons/snack.svg";
+import stool1 from "./icons/stool-1.svg";
+import stool2 from "./icons/stool-2.svg";
+import stool3 from "./icons/stool-3.svg";
+import stool4 from "./icons/stool-4.svg";
+import stool5 from "./icons/stool-5.svg";
+import stool6 from "./icons/stool-6.svg";
+import stool7 from "./icons/stool-7.svg";
+import stool from "./icons/stool.svg";
+import symptomAbdominalPain from "./icons/symptom-abdominal-pain.svg";
+import symptomBloating from "./icons/symptom-bloating.svg";
+import symptomBurping from "./icons/symptom-burping.svg";
+import symptomCramps from "./icons/symptom-cramps.svg";
+import symptomDiarrhea from "./icons/symptom-diarrhea.svg";
+import symptomFatigue from "./icons/symptom-fatigue.svg";
+import symptomHeadache from "./icons/symptom-headache.svg";
+import symptomHeartburn from "./icons/symptom-heartburn.svg";
+import symptomHeaviness from "./icons/symptom-heaviness.svg";
+import symptomNausea from "./icons/symptom-nausea.svg";
+import symptoms from "./icons/symptoms.svg";
+import timeline from "./icons/timeline.svg";
 import trash from "./icons/trash.svg";
 
 const SOURCES = {
   breakfast, calendar, check, chevronDown, chevronLeft, chevronRight, clock, close, dinner, export: exportIcon, exportCsv,
   exportJson, exportMarkdown, face1, face2, face3, face4, face5, feeling, food, language, lock, logout, lunch, mail,
-  minus, people, plus, reload, savedOnPhone, settings, sickness, sleep, snack, trash,
+  minus, people, plus, reload, savedOnPhone, settings, sickness, sleep, snack, stool,
+  symptoms, timeline, trash,
+  // One per symptom and per stool type, named after the value they stand for.
+  "stool-1": stool1,
+  "stool-2": stool2,
+  "stool-3": stool3,
+  "stool-4": stool4,
+  "stool-5": stool5,
+  "stool-6": stool6,
+  "stool-7": stool7,
+  "symptom-abdominal_pain": symptomAbdominalPain,
+  "symptom-bloating": symptomBloating,
+  "symptom-burping": symptomBurping,
+  "symptom-cramps": symptomCramps,
+  "symptom-diarrhea": symptomDiarrhea,
+  "symptom-fatigue": symptomFatigue,
+  "symptom-headache": symptomHeadache,
+  "symptom-heartburn": symptomHeartburn,
+  "symptom-heaviness": symptomHeaviness,
+  "symptom-nausea": symptomNausea,
 };
 
 export type IconName = keyof typeof SOURCES;

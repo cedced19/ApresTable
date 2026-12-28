@@ -4,6 +4,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Lang } from "../shared/api.ts";
+import type { DayEvent, StoolType } from "../shared/events.ts";
 import { emptyMeal, isEmpty, type Feeling, type Meal, type MealPatch, type Slot } from "../shared/meals.ts";
 
 export interface UserRow {
@@ -69,6 +70,26 @@ const MIGRATIONS = [
   `,
   // The time of a new snack is filled in by the app: 1 until the user changes it.
   `ALTER TABLE meals ADD COLUMN time_prefilled INTEGER NOT NULL DEFAULT 0 CHECK (time_prefilled IN (0,1));`,
+  // Symptoms and stools: a row is either one or the other.
+  `
+  CREATE TABLE events (
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    id         TEXT NOT NULL,
+    day        TEXT NOT NULL,
+    time       TEXT NOT NULL CHECK (time GLOB '[0-2][0-9]:[0-5][0-9]'),
+    symptom    TEXT,
+    intensity  INTEGER CHECK (intensity BETWEEN 1 AND 10),
+    stool_type INTEGER CHECK (stool_type BETWEEN 1 AND 7),
+    stool_note TEXT,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, id),
+    CHECK (
+      (symptom IS NOT NULL AND intensity IS NOT NULL AND stool_type IS NULL AND stool_note IS NULL) OR
+      (symptom IS NULL AND intensity IS NULL AND stool_type IS NOT NULL AND stool_note IS NOT NULL)
+    )
+  ) STRICT, WITHOUT ROWID;
+  CREATE INDEX events_by_day ON events (user_id, day);
+  `,
 ];
 
 const MEAL_COLUMNS = "day, slot, food, feeling, feeling_note, external_sickness, sleep_hours, time, time_prefilled";
@@ -185,6 +206,46 @@ export class Database {
       );
     return meal;
   }
+
+  // --- symptoms and stools: always limited to one user ---
+
+  events(userId: number, from: string, to: string): DayEvent[] {
+    return this.#db
+      .prepare(
+        `SELECT id, day, time, symptom, intensity, stool_type, stool_note FROM events
+         WHERE user_id = ? AND day BETWEEN ? AND ? ORDER BY day, time, id`,
+      )
+      .all(userId, from, to)
+      .map(toEvent);
+  }
+
+  allEvents(userId: number): DayEvent[] {
+    return this.events(userId, "0000-00-00", "9999-99-99");
+  }
+
+  /** An event that is already recorded stays as it is. */
+  addEvent(userId: number, event: DayEvent) {
+    const [symptom, intensity, stoolType, stoolNote] =
+      event.kind === "symptom" ? [event.symptom, event.intensity, null, null] : [null, null, event.stool_type, event.stool_note];
+    this.#db
+      .prepare(
+        `INSERT INTO events (user_id, id, day, time, symptom, intensity, stool_type, stool_note, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, id) DO NOTHING`,
+      )
+      .run(userId, event.id, event.day, event.time, symptom, intensity, stoolType, stoolNote, new Date().toISOString());
+  }
+
+  removeEvent(userId: number, id: string) {
+    this.#db.prepare("DELETE FROM events WHERE user_id = ? AND id = ?").run(userId, id);
+  }
+}
+
+function toEvent(row: Record<string, unknown>): DayEvent {
+  const { id, day, time, symptom, intensity, stool_type, stool_note } = row as Record<string, string & number>;
+  const recorded = { id: id!, day: day!, time: time! };
+  return symptom !== null
+    ? { ...recorded, kind: "symptom", symptom: symptom!, intensity: intensity! }
+    : { ...recorded, kind: "stool", stool_type: stool_type! as StoolType, stool_note: stool_note! };
 }
 
 function toMeal(row: Record<string, unknown>): Meal {

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { Database } from "../server/db.ts";
+import type { DayEvent } from "../shared/events.ts";
 import type { Slot } from "../shared/meals.ts";
 
 function withUsers() {
@@ -100,6 +101,22 @@ test("a day can have several snacks, listed after the meals and by time", () => 
   assert.equal(save("snack-b", { food: "", time: null }), null);
   assert.equal(db.allMeals(ana.id).length, 3);
   assert.throws(() => save("brunch" as Slot, { food: "x" }), /CHECK/);
+});
+
+test("symptoms and stools are recorded once, never changed, and private", () => {
+  const { db, ana, bob } = withUsers();
+  const symptom: DayEvent = { id: "b", kind: "symptom", day: "2026-12-28", time: "14:10", symptom: "Vertiges", intensity: 4 };
+  const stool: DayEvent = { id: "a", kind: "stool", day: "2026-12-28", time: "09:05", stool_type: 7, stool_note: "" };
+  db.addEvent(ana.id, symptom);
+  db.addEvent(ana.id, stool);
+  db.addEvent(ana.id, { ...symptom, intensity: 9 });
+  db.addEvent(bob.id, { ...symptom, intensity: 1 });
+  assert.deepEqual(db.events(ana.id, "2026-12-28", "2026-12-28"), [stool, symptom]);
+  assert.deepEqual(db.events(ana.id, "2026-12-29", "2026-12-30"), []);
+  db.removeEvent(bob.id, "a");
+  db.removeEvent(ana.id, "b");
+  assert.deepEqual([db.allEvents(ana.id), db.allEvents(bob.id).length], [[stool], 1]);
+  assert.throws(() => db.addEvent(ana.id, { ...stool, id: "c", stool_type: 8 as 7 }), /CHECK/);
 });
 
 test("clearing a meal removes it", () => {

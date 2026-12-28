@@ -1,4 +1,4 @@
-// The main screen: the calendar, and one meal to fill in.
+// The main screen: the calendar, one meal to fill in, and the timeline of the day.
 
 import { addDays, addMonths, localDay, localTime, monthOf } from "../shared/days.ts";
 import {
@@ -7,9 +7,11 @@ import {
 } from "../shared/meals.ts";
 import { monthView, weekStrip } from "./calendar.ts";
 import { fill, h } from "./dom.ts";
-import { capitalize, formatDay, formatNumber, t } from "./i18n/index.ts";
+import { openStools, openSymptoms } from "./events.ts";
+import { capitalize, formatDay, formatNumber, shortTime, t } from "./i18n/index.ts";
 import { icon, type IconName } from "./icons.ts";
 import type { Status, Store } from "./store.ts";
+import { showTimeline } from "./timeline.ts";
 
 const FEELINGS: Feeling[] = [5, 4, 3, 2, 1]; // green to red
 const MAX_LOADING = 3000;
@@ -49,7 +51,14 @@ export class DayScreen {
   #tabs = h("div", { class: "tabs", role: "group" });
   #snacks = h("div", { class: "snacks" });
   #formPlace = h("div");
+  /** Only for today: symptoms and stools are recorded with the current time. */
+  #record = h(
+    "div", { class: "record" },
+    recordButton("symptoms", t.symptoms, () => openSymptoms(this.#store, () => this.#showTimeline())),
+    recordButton("stool", t.stools, () => openStools(this.#store, () => this.#showTimeline())),
+  );
   #status = h("p", { class: "status", role: "status" });
+  #timeline = h("section", { class: "timeline" });
 
   constructor(store: Store, actions: { openExport: () => void; openSettings: () => void }, place = placeNow()) {
     this.#store = store;
@@ -57,8 +66,12 @@ export class DayScreen {
     this.place = place;
     this.#form = this.#newForm(place);
     this.root = h(
-      "main", { class: "screen" },
-      this.#head, this.#calendar, h("div", { class: "meals" }, this.#tabs, this.#snacks), this.#formPlace, this.#status,
+      "main", { class: "page" },
+      h(
+        "div", { class: "screen" },
+        this.#head, this.#calendar, h("div", { class: "meals" }, this.#tabs, this.#snacks, this.#record), this.#formPlace, this.#status,
+      ),
+      h("div", { class: "timeline-back" }, this.#timeline),
     );
     store.onChange = () => this.#refresh();
     this.goTo(place);
@@ -89,6 +102,12 @@ export class DayScreen {
     const now = new Date();
     this.goTo({ day, slot: newSnack() }, day === localDay(now) ? localTime(now) : null);
     this.#form.element.querySelector("textarea")?.focus();
+  }
+
+  /** To see what was just recorded. */
+  #showTimeline() {
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.#timeline.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
   }
 
   /** Gets fresh data, for example when the app comes back to the screen. */
@@ -159,7 +178,9 @@ export class DayScreen {
       h("button", { type: "button", class: "add-snack", "data-key": "add-snack", onclick: () => this.#addSnack() }, icon("plus"), t.addSnack),
     );
 
+    this.#record.hidden = day !== today;
     this.#form.update();
+    showTimeline(this.#timeline, this.#store, day);
     showStatus(this.#status, this.#store.status);
   }
 
@@ -208,6 +229,10 @@ export class DayScreen {
 
 function roundButton(name: IconName, label: string, key: string, onclick: () => void, disabled = false) {
   return h("button", { type: "button", class: "round", "aria-label": label, title: label, "data-key": key, disabled, onclick }, icon(name));
+}
+
+function recordButton(name: IconName, label: string, onclick: () => void) {
+  return h("button", { type: "button", class: name, onclick }, icon(name), label);
 }
 
 function showStatus(element: HTMLElement, status: Status) {
@@ -357,11 +382,6 @@ function mealForm(store: Store, { day, slot }: Place, time: string | null, onRem
 function snackName({ time, food }: MealContent): string {
   const firstLine = food.trim().split("\n")[0];
   return [time && shortTime(time), firstLine].filter(Boolean).join(" · ") || t.snack;
-}
-
-/** "08:00" as people write it: "8:00". */
-function shortTime(time: string): string {
-  return time.replace(/^0/, "");
 }
 
 function textArea(id: string, placeholder: string, onText: (text: string) => void): HTMLTextAreaElement {

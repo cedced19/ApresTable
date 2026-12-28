@@ -12,6 +12,10 @@ export function localTime(date: Date): string {
   return [date.getHours(), date.getMinutes()].map((part) => String(part).padStart(2, "0")).join(":");
 }
 
+export function isTime(value: unknown): value is string {
+  return typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
 /** The day it is on this device's clock. */
 export function localDay(date: Date): string {
   const pad = (n: number, width = 2) => String(n).padStart(width, "0");

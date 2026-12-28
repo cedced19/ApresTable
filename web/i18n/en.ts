@@ -54,6 +54,35 @@ export const en: Messages = {
   aroundTime: (time) => `around ${time}`,
   clearTime: "Clear the time",
 
+  // symptoms and stools
+  symptoms: "Symptoms",
+  stools: "Stools",
+  save: "Save",
+  recordedNow: "Noted at the current time",
+  symptomNames: {
+    bloating: "Bloating", cramps: "Cramps", nausea: "Nausea", heartburn: "Heartburn", abdominal_pain: "Abdominal pain",
+    heaviness: "Heavy stomach", burping: "Burping", diarrhea: "Diarrhoea", fatigue: "Fatigue", headache: "Headache",
+  },
+  otherSymptom: "Other symptom",
+  intensity: "Intensity from 1 to 10",
+  chooseIntensity: "Choose the intensity from 1 to 10",
+  intensities: { 1: "Mild", 2: "Moderate", 3: "Strong", 4: "Very strong" },
+  whichShape: "Which shape is the closest?",
+  stoolNames: {
+    1: "Separate hard lumps", 2: "Lumpy sausage", 3: "Cracked sausage", 4: "Smooth sausage", 5: "Soft pieces",
+    6: "Mushy, ragged edges", 7: "Liquid",
+  },
+  stoolNote: "Any remark? (optional)",
+
+  // timeline
+  timeline: "Timeline of the day",
+  nothingNoted: "Nothing noted for this day.",
+  felt: (feeling) => `${feeling} since the last meal`,
+  colon: ": ",
+  slept: (value) => `${value} h of sleep`,
+  deleteEntry: (name) => `Delete: ${name}`,
+  confirmDelete: "Delete?",
+
   // saving
   saving: "Saving…",
   saved: "Saved",
@@ -62,27 +91,27 @@ export const en: Messages = {
 
   // export
   export: "Export",
-  exportIntro: "All your meals in one file.",
+  exportIntro: "Everything you have noted, in one file.",
   exportFormats: {
     md: ["Markdown", "For an AI"],
     csv: ["CSV", "For a spreadsheet"],
     json: ["JSON", "For a program"],
   },
-  exportUnsent: "Some meals have not reached the server yet. Try again once you are online.",
+  exportUnsent: "Some data has not reached the server yet. Try again once you are online.",
 
   // settings
   settings: "Settings",
   close: "Close",
   language: "Language",
   people: "Allowed people",
-  peopleIntro: "They can create an account. Their meals stay private.",
+  peopleIntro: "They can create an account. Their data stays private.",
   administrator: "administrator",
   addPerson: "Add",
   removePerson: (email) => `Remove ${email}`,
   reload: "Reload the app",
   logOut: "Log out",
-  unsentWarning: "Some meals have not been sent yet. Logging out will erase them.",
-  logOutAnyway: "Log out and erase them",
+  unsentWarning: "Some data has not been sent yet. Logging out will erase it.",
+  logOutAnyway: "Log out and erase it",
   cancel: "Cancel",
 
   offline: "The server cannot be reached. Try again later.",

@@ -1,4 +1,5 @@
 import type { AllowedEmails, ErrorCode, ExportFormat, Lang, User } from "../shared/api.ts";
+import type { DayEvent } from "../shared/events.ts";
 import type { Meal, MealPatch, Slot } from "../shared/meals.ts";
 
 const TOKEN_KEY = "aprestable.token";
@@ -78,10 +79,13 @@ export const verifyCode = (email: string, code: string, lang: Lang) =>
 export const getUser = async () => (await call<{ user: User }>("GET", "auth/me")).user;
 export const saveLang = (lang: Lang) => call("PATCH", "me", { lang });
 
-export const getMeals = async (from: string, to: string) =>
-  (await call<{ meals: Meal[] }>("GET", `meals?from=${from}&to=${to}`)).meals;
+/** Everything noted between two days. */
+export const getNoted = (from: string, to: string) =>
+  call<{ meals: Meal[]; events: DayEvent[] }>("GET", `meals?from=${from}&to=${to}`);
 export const patchMeal = async (day: string, slot: Slot, patch: MealPatch) =>
   (await call<{ meal: Meal | null }>("PATCH", `meals/${day}/${slot}`, patch)).meal;
+export const addEvent = ({ id, ...event }: DayEvent) => call("PUT", `events/${id}`, event);
+export const removeEvent = (id: string) => call("DELETE", `events/${id}`);
 
 export const getAllowed = () => call<AllowedEmails>("GET", "allowed-emails");
 export const allow = (email: string) => call<AllowedEmails>("POST", "allowed-emails", { email });

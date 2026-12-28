@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { exportMeals } from "../server/export.ts";
+import { exportDiary } from "../server/export.ts";
+import type { DayEvent } from "../shared/events.ts";
 import type { Meal } from "../shared/meals.ts";
 
 const MEALS: Meal[] = [
@@ -17,6 +18,9 @@ const MEALS: Meal[] = [
 function exported({ time_prefilled: _, ...meal }: Meal, time: string, time_set_by_user: boolean) {
   return { ...meal, time, time_set_by_user };
 }
+
+const exportMeals = (format: "md" | "csv" | "json", meals: Meal[], lang: "fr" | "en", today: string, events: DayEvent[] = []) =>
+  exportDiary(format, { meals, events }, lang, today);
 
 /** A small RFC 4180 reader, to check the file the way a spreadsheet reads it. */
 function readCsv(text: string): string[][] {
@@ -39,9 +43,9 @@ test("CSV keeps accents, quotes, commas and line breaks", () => {
   const text = exportMeals("csv", MEALS, "fr", "2026-12-28");
   assert.equal(text.charCodeAt(0), 0xfeff);
   const [header, first, second, ...rest] = readCsv(text.slice(1));
-  assert.deepEqual(header, ["day", "slot", "time", "time_set_by_user", "food", "feeling", "feeling_note", "external_sickness", "sleep_hours"]);
-  assert.deepEqual(first, ["2026-12-27", "dinner", "20:15", "true", MEALS[0]!.food, "2", "ballonné, fatigué", "true", "0"]);
-  assert.deepEqual(second, ["2026-12-28", "breakfast", "08:00", "false", "", "", "", "false", "7.5"]);
+  assert.deepEqual(header, ["day", "slot", "time", "time_set_by_user", "food", "feeling", "feeling_note", "external_sickness", "sleep_hours", "symptom", "intensity", "stool_type", "stool_note"]);
+  assert.deepEqual(first, ["2026-12-27", "dinner", "20:15", "true", MEALS[0]!.food, "2", "ballonné, fatigué", "true", "0", "", "", "", ""]);
+  assert.deepEqual(second, ["2026-12-28", "breakfast", "08:00", "false", "", "", "", "false", "7.5", "", "", "", ""]);
   assert.equal(rest.length, 0);
 });
 
@@ -51,8 +55,8 @@ test("JSON holds the same meals, with an explanation of each field", () => {
     exported(MEALS[0]!, "20:15", true),
     exported(MEALS[1]!, "08:00", false),
   ]);
-  assert.equal(data.version, 3);
-  assert.deepEqual(Object.keys(data.fields), Object.keys(data.meals[0]));
+  assert.equal(data.version, 4);
+  assert.deepEqual(Object.keys(data.fields), [...Object.keys(data.meals[0]), "symptom", "intensity", "stool_type", "stool_note"]);
 });
 
 test("Markdown has one section per day and keeps texts inside their item", () => {
@@ -74,12 +78,36 @@ test("snacks only export what is asked for them", () => {
   assert.match(markdown, /1 repas noté, 2 snacks, du/);
   assert.match(markdown, /### snack\n\n- time: 16:00\n- time_set_by_user: true\n- food: pomme\n\n### snack\n\n- time_set_by_user: false\n- food: noix\n$/);
   const [, , first, second] = readCsv(exportMeals("csv", meals, "fr", "2026-12-28").slice(1));
-  assert.deepEqual(first, ["2026-12-28", "snack", "16:00", "true", "pomme", "", "", "", ""]);
-  assert.deepEqual(second, ["2026-12-28", "snack", "", "false", "noix", "", "", "", ""]);
+  assert.deepEqual(first, ["2026-12-28", "snack", "16:00", "true", "pomme", "", "", "", "", "", "", "", ""]);
+  assert.deepEqual(second, ["2026-12-28", "snack", "", "false", "noix", "", "", "", "", "", "", "", ""]);
   const last = JSON.parse(exportMeals("json", meals, "fr", "2026-12-28")).meals[2];
   assert.deepEqual([last.slot, last.time, last.time_set_by_user, last.sleep_hours], ["snack", null, false, null]);
   const [added] = JSON.parse(exportMeals("json", [snack("snack-a", "pomme", "16:12", true)], "fr", "2026-12-28")).meals;
   assert.deepEqual([added.time, added.time_set_by_user, "time_prefilled" in added], ["16:12", false, false]);
+});
+
+test("symptoms and stools are exported among the meals, in chronological order", () => {
+  const events: DayEvent[] = [
+    { id: "b", kind: "symptom", day: "2026-12-28", time: "14:10", symptom: "bloating", intensity: 4 },
+    { id: "a", kind: "stool", day: "2026-12-28", time: "07:15", stool_type: 6, stool_note: "deux\n# fois" },
+    { id: "c", kind: "symptom", day: "2026-12-29", time: "09:00", symptom: "Vertiges, légers", intensity: 10 },
+  ];
+  const markdown = exportMeals("md", MEALS, "fr", "2026-12-29", events);
+  assert.match(markdown, /2 repas notés, 2 symptômes, 1 passage aux toilettes, du 2026-12-27 au 2026-12-29/);
+  assert.match(markdown, /### stool\n\n- time: 07:15\n- stool_type: 6\n- stool_note: deux\n  # fois\n\n### breakfast\n/);
+  assert.match(markdown, /- sleep_hours: 7\.5\n\n### symptom\n\n- time: 14:10\n- symptom: bloating\n- intensity: 4\/10\n\n## 2026-12-29/);
+  assert.match(markdown, /bloating \(ballonnements\)/);
+
+  const rows = readCsv(exportMeals("csv", MEALS, "fr", "2026-12-29", events).slice(1));
+  assert.deepEqual(rows.slice(1).map((row) => [row[1], row[2]]), [
+    ["dinner", "20:15"], ["stool", "07:15"], ["breakfast", "08:00"], ["symptom", "14:10"], ["symptom", "09:00"],
+  ]);
+  assert.deepEqual(rows[5], ["2026-12-29", "symptom", "09:00", "", "", "", "", "", "", "Vertiges, légers", "10", "", ""]);
+
+  const json = JSON.parse(exportMeals("json", MEALS, "en", "2026-12-29", events));
+  assert.equal(json.meals.length, 2);
+  assert.deepEqual(json.symptoms[0], { day: "2026-12-28", time: "14:10", symptom: "bloating", intensity: 4 });
+  assert.deepEqual(json.stools, [{ day: "2026-12-28", time: "07:15", stool_type: 6, stool_note: "deux\n# fois" }]);
 });
 
 test("an empty diary can be exported in both languages", () => {

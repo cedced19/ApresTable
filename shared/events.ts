@@ -1,0 +1,94 @@
+// Symptoms and stools. They are recorded with the time at which they are noted
+// and never change afterwards: they can only be deleted.
+
+import { isDay, isTime } from "./days.ts";
+import { isSnack, isText, USUAL_TIME, type Meal } from "./meals.ts";
+
+export const SYMPTOMS = [
+  "bloating", "cramps", "nausea", "heartburn", "abdominal_pain", "heaviness", "burping", "diarrhea", "fatigue", "headache",
+] as const;
+export type Symptom = (typeof SYMPTOMS)[number];
+
+export const INTENSITIES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+export const MAX_SYMPTOM_NAME = 60;
+
+/** The Bristol stool scale: 1 = separate hard lumps, 7 = liquid. */
+export const STOOL_TYPES = [1, 2, 3, 4, 5, 6, 7] as const;
+export type StoolType = (typeof STOOL_TYPES)[number];
+
+interface Recorded {
+  /** Made by the device, so that sending an event twice records it once. */
+  id: string;
+  day: string;
+  /** "HH:MM" */
+  time: string;
+}
+export interface SymptomEvent extends Recorded {
+  kind: "symptom";
+  /** One of SYMPTOMS, or the user's own words. */
+  symptom: string;
+  /** From 1 to 10. */
+  intensity: number;
+}
+export interface StoolEvent extends Recorded {
+  kind: "stool";
+  stool_type: StoolType;
+  stool_note: string;
+}
+export type DayEvent = SymptomEvent | StoolEvent;
+/** What the user fills in. The rest is added when it is recorded. */
+export type EventContent = Omit<SymptomEvent, keyof Recorded> | Omit<StoolEvent, keyof Recorded>;
+
+/** Starts with the time, so that events sort in the order they were recorded. */
+export function newEventId(position = 0): string {
+  return `${(Date.now() + position).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function isEventId(value: unknown): value is string {
+  return typeof value === "string" && /^[a-z0-9-]{1,40}$/.test(value);
+}
+
+/** Checks what a client sent. Returns null if anything is missing, unknown or invalid. */
+export function parseEvent(id: unknown, value: Record<string, unknown>): DayEvent | null {
+  const { kind, day, time, ...content } = value;
+  if (!isEventId(id) || !isDay(day) || !isTime(time)) return null;
+  const only = (...fields: string[]) => Object.keys(content).every((field) => fields.includes(field));
+
+  if (kind === "symptom") {
+    const { symptom, intensity } = content;
+    const named = typeof symptom === "string" && symptom.trim() !== "" && symptom.length <= MAX_SYMPTOM_NAME;
+    if (!only("symptom", "intensity") || !named || !INTENSITIES.includes(intensity as 1)) return null;
+    return { id, kind, day, time, symptom, intensity: intensity as number };
+  }
+  if (kind === "stool") {
+    const { stool_type, stool_note } = content;
+    if (!only("stool_type", "stool_note") || !STOOL_TYPES.includes(stool_type as StoolType) || !isText(stool_note)) return null;
+    return { id, kind, day, time, stool_type: stool_type as StoolType, stool_note };
+  }
+  return null;
+}
+
+export type Entry = Meal | DayEvent;
+
+export function isEvent(entry: Entry): entry is DayEvent {
+  return "kind" in entry;
+}
+
+/** The time of a meal is its usual one until the user sets it. */
+export function timeOf(entry: Entry): string | null {
+  return entry.time ?? (isEvent(entry) || isSnack(entry.slot) ? null : USUAL_TIME[entry.slot]);
+}
+
+/** Everything in the order it happened. Within a day, what has no time comes last. */
+export function chronological<Each extends Entry>(entries: Each[]): Each[] {
+  const order = (entry: Entry) => {
+    const time = timeOf(entry) ?? "99:99";
+    // A dinner after midnight belongs to the day the evening started.
+    const late = !isEvent(entry) && entry.slot === "dinner" && time < "05:00";
+    return `${entry.day} ${late ? "24+" : ""}${time} ${isEvent(entry) ? entry.id : ""}`;
+  };
+  return entries
+    .map((entry) => ({ entry, key: order(entry) }))
+    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+    .map(({ entry }) => entry);
+}

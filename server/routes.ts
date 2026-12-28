@@ -7,10 +7,11 @@ import {
   type AllowedEmails, type ErrorCode, type User,
 } from "../shared/api.ts";
 import { addDays, isDay } from "../shared/days.ts";
+import { isEventId, parseEvent } from "../shared/events.ts";
 import { isSlot, parsePatch } from "../shared/meals.ts";
 import { AuthError, type Auth } from "./auth.ts";
 import type { Database, UserRow } from "./db.ts";
-import { EXPORT_TYPES, exportMeals } from "./export.ts";
+import { EXPORT_TYPES, exportDiary } from "./export.ts";
 
 const MAX_BODY = 64 * 1024;
 const MAX_RANGE_DAYS = 400;
@@ -123,7 +124,7 @@ export function createApp(options: AppOptions) {
         const from = url.searchParams.get("from");
         const to = url.searchParams.get("to");
         if (!isDay(from) || !isDay(to) || to > addDays(from, MAX_RANGE_DAYS)) throw new HttpError("bad_request");
-        return send(res, { meals: db.meals(user.id, from, to) });
+        return send(res, { meals: db.meals(user.id, from, to), events: db.events(user.id, from, to) });
       }
       case "PATCH meals/**": {
         const user = authorize(req);
@@ -133,12 +134,26 @@ export function createApp(options: AppOptions) {
         return send(res, { meal: db.saveMeal(user.id, day, slot, patch) });
       }
 
+      case "PUT events/*": {
+        const user = authorize(req);
+        const event = parseEvent(path[1], await readJson(req));
+        if (!event) throw new HttpError("bad_request");
+        db.addEvent(user.id, event);
+        return send(res, {});
+      }
+      case "DELETE events/*": {
+        const user = authorize(req);
+        if (!isEventId(path[1])) throw new HttpError("bad_request");
+        db.removeEvent(user.id, path[1]);
+        return send(res, {});
+      }
+
       case "GET export": {
         const user = authorize(req);
         const format = url.searchParams.get("format");
         const today = url.searchParams.get("today"); // the user's own date
         if (!isExportFormat(format) || !isDay(today)) throw new HttpError("bad_request");
-        const body = exportMeals(format, db.allMeals(user.id), user.lang, today);
+        const body = exportDiary(format, { meals: db.allMeals(user.id), events: db.allEvents(user.id) }, user.lang, today);
         res.writeHead(200, {
           ...SECURITY_HEADERS,
           "Content-Type": EXPORT_TYPES[format],

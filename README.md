@@ -8,6 +8,8 @@ After each meal, simply log:
 1. **How you felt** since your last meal: one of five faces, and a detail if you wish.
 2. **What you just ate**, as free text.
 
+Whenever they happen, note your **symptoms** (with an intensity from 1 to 10) and **stools** (on the Bristol scale) in a few taps. A timeline shows the whole day in order.
+
 ApresTable keeps data capture dead simple today, while producing **clean, structured, LLM-ready exports** so you can later feed your history into local or cloud Large Language Models to uncover subtle patterns, correlations, and hypotheses over time.
 
 ---

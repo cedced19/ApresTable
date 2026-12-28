@@ -145,6 +145,28 @@ test("meals are saved, read, merged, cleared, and private", async () => {
   }
 });
 
+test("symptoms and stools are added, read, deleted, and private", async () => {
+  const admin = await logIn(ADMIN);
+  await call("POST", "/api/allowed-emails", admin, { email: "third@example.com" });
+  const other = await logIn("third@example.com");
+  const range = "/api/meals?from=2026-10-05&to=2026-10-05";
+  const symptom = { kind: "symptom", day: "2026-10-05", time: "14:10", symptom: "nausea", intensity: 7 };
+  assert.equal((await call("PUT", "/api/events/x-1", admin, symptom)).status, 200);
+  assert.equal((await call("PUT", "/api/events/x-1", admin, { ...symptom, intensity: 2 })).status, 200, "sent twice");
+  assert.deepEqual((await call("GET", range, admin)).data.events, [{ id: "x-1", ...symptom }]);
+  assert.deepEqual((await call("GET", range, other)).data.events, []);
+  assert.equal((await call("DELETE", "/api/events/x-1", other)).status, 200);
+  assert.equal((await call("GET", range, admin)).data.events.length, 1, "someone else cannot delete it");
+  assert.equal((await call("DELETE", "/api/events/x-1", admin)).status, 200);
+  assert.deepEqual((await call("GET", range, admin)).data.events, []);
+
+  assert.equal((await call("PUT", "/api/events/x-2", admin, { ...symptom, intensity: 11 })).status, 400);
+  assert.equal((await call("PUT", "/api/events/X", admin, symptom)).status, 400);
+  assert.equal((await call("DELETE", "/api/events/X", admin)).status, 400);
+  assert.equal((await call("PUT", "/api/events/x-2", "wrong", symptom)).status, 401);
+  assert.equal((await call("DELETE", "/api/events/x-2", "wrong")).status, 401);
+});
+
 test("invalid data is refused", async () => {
   const token = await logIn(ADMIN);
   for (const [path, body] of [

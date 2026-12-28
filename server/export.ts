@@ -1,6 +1,7 @@
 import type { ExportFormat, Lang } from "../shared/api.ts";
 import { toDate } from "../shared/days.ts";
-import { isSnack, USUAL_TIME, type Feeling, type Meal, type MealSlot } from "../shared/meals.ts";
+import { chronological, isEvent, type DayEvent, type Entry } from "../shared/events.ts";
+import { isSnack, USUAL_TIME, type Meal } from "../shared/meals.ts";
 
 export const EXPORT_TYPES: Record<ExportFormat, string> = {
   md: "text/markdown; charset=utf-8",
@@ -8,28 +9,32 @@ export const EXPORT_TYPES: Record<ExportFormat, string> = {
   json: "application/json; charset=utf-8",
 };
 
-const FIELDS = [
+const MEAL_FIELDS = [
   "day", "slot", "time", "time_set_by_user", "food", "feeling", "feeling_note", "external_sickness", "sleep_hours",
 ] as const;
+const SYMPTOM_FIELDS = ["day", "time", "symptom", "intensity"] as const;
+const STOOL_FIELDS = ["day", "time", "stool_type", "stool_note"] as const;
+const FIELDS = [...MEAL_FIELDS, "symptom", "intensity", "stool_type", "stool_note"] as const;
 
-interface ExportedMeal {
-  day: string;
-  slot: MealSlot | "snack";
-  time: string | null;
-  time_set_by_user: boolean;
-  food: string;
-  feeling: Feeling | null;
-  feeling_note: string;
-  external_sickness: boolean | null;
-  sleep_hours: number | null;
+type Field = (typeof FIELDS)[number];
+type Exported = Partial<Record<Field, string | number | boolean | null>>;
+
+export interface Diary {
+  meals: Meal[];
+  events: DayEvent[];
 }
 
 /**
  * Says whether the time comes from the user. Otherwise a meal gets its usual
- * time, and a snack the time it was added, if known. Fields that are not asked for a snack are empty,
- * so that they do not look like answers.
+ * time, and a snack the time it was added, if known. Fields that are not asked
+ * for a snack are empty, so that they do not look like answers.
  */
-function toExported({ slot, time, time_prefilled, ...meal }: Meal): ExportedMeal {
+function toExported(entry: Entry): Exported {
+  if (isEvent(entry)) {
+    const { id: _id, kind, ...event } = entry;
+    return { ...event, slot: kind };
+  }
+  const { slot, time, time_prefilled, ...meal } = entry;
   const time_set_by_user = time !== null && !time_prefilled;
   if (isSnack(slot)) return { ...meal, slot: "snack", time, time_set_by_user, external_sickness: null, sleep_hours: null };
   return { ...meal, slot, time: time ?? USUAL_TIME[slot], time_set_by_user };
@@ -41,26 +46,36 @@ const TEXTS = {
     title: "ApresTable : journal des repas et du ressenti",
     count: (n: number) => `${n} ${n > 1 ? "repas notés" : "repas noté"}`,
     snacks: (n: number) => `${n} ${n > 1 ? "snacks" : "snack"}`,
+    symptoms: (n: number) => `${n} ${n > 1 ? "symptômes" : "symptôme"}`,
+    stools: (n: number) => `${n} ${n > 1 ? "passages aux toilettes" : "passage aux toilettes"}`,
     period: (from: string, to: string) => `du ${from} au ${to}`,
     exported: "Exporté le",
     how: "Comment lire ce journal",
     fields: {
-      day: "date du repas (AAAA-MM-JJ)",
-      slot: "repas : breakfast (petit-déjeuner), lunch (déjeuner) ou dinner (dîner), ou snack. Un jour peut avoir plusieurs snacks, listés après les repas quelle que soit leur heure",
-      time: "heure du repas (HH:MM). Après minuit, un dîner reste rattaché au jour où la soirée a commencé",
+      day: "date (AAAA-MM-JJ)",
+      slot: "repas : breakfast (petit-déjeuner), lunch (déjeuner) ou dinner (dîner), ou snack. Un jour peut avoir plusieurs snacks",
+      time: "heure du repas, du symptôme ou des selles (HH:MM). Après minuit, un dîner reste rattaché au jour où la soirée a commencé",
       time_set_by_user:
-        "true si la personne a indiqué l'heure elle-même. false si l'heure vient de l'application, donc approximative : pour un repas, son heure habituelle (08:00, 12:00 ou 19:00) ; pour un snack, l'heure à laquelle il a été ajouté, ou rien si elle est inconnue",
+        "pour un repas ou un snack : true si la personne a indiqué l'heure elle-même. false si l'heure vient de l'application, donc approximative : l'heure habituelle du repas (08:00, 12:00 ou 19:00) ou, pour un snack, l'heure à laquelle il a été ajouté, ou rien si elle est inconnue",
       food: "ce qui a été mangé à ce repas, en texte libre",
       feeling:
         "ressenti depuis le repas précédent (snacks non comptés), de 1 (très mal) à 5 (très bien). Il décrit donc la période avant ce repas, pas l'effet de ce repas",
       feeling_note: "précision facultative sur ce ressenti",
       external_sickness: "true si la personne était malade pour une autre raison que la digestion",
       sleep_hours: "heures de sommeil depuis le repas précédent",
+      symptom:
+        "symptôme : bloating (ballonnements), cramps (crampes), nausea (nausées), heartburn (brûlures d'estomac), abdominal_pain (douleurs abdominales), heaviness (lourdeur d'estomac), burping (éructations), diarrhea (diarrhée), fatigue, headache (maux de tête), ou un autre avec les mots de la personne",
+      intensity: "intensité du symptôme, de 1 (très léger) à 10 (très fort)",
+      stool_type:
+        "forme des selles sur l'échelle de Bristol : 1 petites boules dures et séparées, 2 saucisse grumeleuse, 3 saucisse craquelée, 4 saucisse lisse, 5 morceaux mous, 6 pâteuse aux bords irréguliers, 7 liquide",
+      stool_note: "précision facultative sur les selles",
     },
     notes: [
       "Un repas absent n'a pas été noté. Cela ne veut pas dire qu'il a été sauté.",
       "Un ressenti absent n'a pas été renseigné.",
       "Pour un snack, seuls le contenu et l'heure sont demandés.",
+      "Un symptôme ou des selles portent toujours l'heure à laquelle la personne les a notés. Ne rien avoir noté ne veut pas dire qu'il n'y a rien eu.",
+      "Tout est dans l'ordre chronologique.",
       "sleep_hours est prérempli (8 au petit-déjeuner, 0 aux autres repas) : un 8 peut simplement ne pas avoir été modifié.",
     ],
   },
@@ -68,42 +83,56 @@ const TEXTS = {
     title: "ApresTable: meals and feelings diary",
     count: (n: number) => `${n} ${n === 1 ? "meal" : "meals"} noted`,
     snacks: (n: number) => `${n} ${n === 1 ? "snack" : "snacks"}`,
+    symptoms: (n: number) => `${n} ${n === 1 ? "symptom" : "symptoms"}`,
+    stools: (n: number) => `${n} ${n === 1 ? "stool" : "stools"}`,
     period: (from: string, to: string) => `from ${from} to ${to}`,
     exported: "Exported on",
     how: "How to read this diary",
     fields: {
-      day: "date of the meal (YYYY-MM-DD)",
-      slot: "meal: breakfast, lunch or dinner, or snack. A day can have several snacks, listed after the meals whatever their time",
-      time: "time of the meal (HH:MM). After midnight, a dinner still belongs to the day the evening started",
+      day: "date (YYYY-MM-DD)",
+      slot: "meal: breakfast, lunch or dinner, or snack. A day can have several snacks",
+      time: "time of the meal, symptom or stool (HH:MM). After midnight, a dinner still belongs to the day the evening started",
       time_set_by_user:
-        "true if the person entered the time. false if it comes from the app, so an approximation: for a meal, its usual time (08:00, 12:00 or 19:00); for a snack, the time it was added, or nothing if unknown",
+        "for a meal or a snack: true if the person entered the time. false if it comes from the app, so an approximation: the usual time of the meal (08:00, 12:00 or 19:00) or, for a snack, the time it was added, or nothing if unknown",
       food: "what was eaten at this meal, as free text",
       feeling:
         "how the person felt since the previous meal (not counting snacks), from 1 (very bad) to 5 (very good). It describes the time before this meal, not the effect of this meal",
       feeling_note: "optional detail about that feeling",
       external_sickness: "true if the person was sick for a reason other than digestion",
       sleep_hours: "hours slept since the previous meal",
+      symptom:
+        "symptom: bloating, cramps, nausea, heartburn, abdominal_pain, heaviness (heavy stomach), burping, diarrhea, fatigue, headache, or another one in the person's own words",
+      intensity: "how strong the symptom was, from 1 (very mild) to 10 (very strong)",
+      stool_type:
+        "shape of the stool on the Bristol scale: 1 separate hard lumps, 2 lumpy sausage, 3 cracked sausage, 4 smooth sausage, 5 soft pieces, 6 mushy with ragged edges, 7 liquid",
+      stool_note: "optional detail about the stool",
     },
     notes: [
       "A missing meal was not noted. It does not mean that the meal was skipped.",
       "A missing feeling was not answered.",
       "For a snack, only the food and the time are asked.",
+      "A symptom or a stool always has the time at which the person noted it. Nothing noted does not mean that nothing happened.",
+      "Everything is in chronological order.",
       "sleep_hours is prefilled (8 for breakfast, 0 for the other meals): an 8 may simply not have been changed.",
     ],
   },
 } satisfies Record<Lang, unknown>;
 
-export function exportMeals(format: ExportFormat, meals: Meal[], lang: Lang, today: string): string {
-  if (format === "csv") return toCsv(meals);
-  return format === "md" ? toMarkdown(meals, lang, today) : toJson(meals, lang, today);
+export function exportDiary(format: ExportFormat, { meals, events }: Diary, lang: Lang, today: string): string {
+  const entries = chronological([...meals, ...events]);
+  if (format === "csv") return toCsv(entries);
+  return format === "md" ? toMarkdown(entries, lang, today) : toJson(entries, lang, today);
 }
 
-function toMarkdown(meals: Meal[], lang: Lang, today: string): string {
+function toMarkdown(entries: Entry[], lang: Lang, today: string): string {
   const texts = TEXTS[lang];
   const weekday = new Intl.DateTimeFormat(lang, { weekday: "long", timeZone: "UTC" });
-  const period = meals.length ? `, ${texts.period(meals[0]!.day, meals.at(-1)!.day)}` : "";
-  const snacks = meals.filter((meal) => isSnack(meal.slot)).length;
-  const count = texts.count(meals.length - snacks) + (snacks ? `, ${texts.snacks(snacks)}` : "");
+  const rows = entries.map(toExported);
+  const period = entries.length ? `, ${texts.period(entries[0]!.day, entries.at(-1)!.day)}` : "";
+  const [snacks, symptoms, stools] = ["snack", "symptom", "stool"].map((slot) => rows.filter((row) => row.slot === slot).length) as [number, number, number];
+  const count = [
+    texts.count(rows.length - snacks - symptoms - stools), snacks && texts.snacks(snacks), symptoms && texts.symptoms(symptoms), stools && texts.stools(stools),
+  ].filter(Boolean).join(", ");
   const lines = [
     `# ${texts.title}`,
     "",
@@ -115,20 +144,21 @@ function toMarkdown(meals: Meal[], lang: Lang, today: string): string {
     "",
     ...texts.notes.map((note) => `- ${note}`),
   ];
-  let day = "";
-  for (const meal of meals.map(toExported)) {
-    if (meal.day !== day) {
-      day = meal.day;
-      lines.push("", `## ${day} (${weekday.format(toDate(day))})`);
+  const scales: Partial<Record<Field, string>> = { feeling: "/5", intensity: "/10" };
+  let day: Exported["day"];
+  for (const row of rows) {
+    if (row.day !== day) {
+      day = row.day;
+      lines.push("", `## ${day} (${weekday.format(toDate(String(day)))})`);
     }
-    lines.push("", `### ${meal.slot}`, "");
-    if (meal.time !== null) lines.push(`- time: ${meal.time}`);
-    lines.push(`- time_set_by_user: ${meal.time_set_by_user}`);
-    if (meal.food.trim()) lines.push(`- food: ${inList(meal.food)}`);
-    if (meal.feeling !== null) lines.push(`- feeling: ${meal.feeling}/5`);
-    if (meal.feeling_note.trim()) lines.push(`- feeling_note: ${inList(meal.feeling_note)}`);
-    if (meal.external_sickness) lines.push("- external_sickness: true");
-    if (meal.sleep_hours !== null) lines.push(`- sleep_hours: ${meal.sleep_hours}`);
+    lines.push("", `### ${row.slot}`, "");
+    for (const field of FIELDS) {
+      const value = row[field];
+      if (field === "day" || field === "slot" || value === undefined || value === null) continue;
+      if (field === "external_sickness" && !value) continue;
+      const text = typeof value === "string" ? inList(value) : String(value);
+      if (text) lines.push(`- ${field}: ${text}${scales[field] ?? ""}`);
+    }
   }
   return lines.join("\n") + "\n";
 }
@@ -139,18 +169,28 @@ function inList(text: string): string {
 }
 
 /** RFC 4180. The leading mark tells spreadsheets that the file is UTF-8. */
-function toCsv(meals: Meal[]): string {
+function toCsv(entries: Entry[]): string {
   const cell = (value: unknown) => {
-    const text = value === null ? "" : String(value);
+    const text = String(value ?? "");
     return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
   };
-  const rows = [FIELDS.join(","), ...meals.map(toExported).map((meal) => FIELDS.map((field) => cell(meal[field])).join(","))];
+  const rows = [FIELDS.join(","), ...entries.map(toExported).map((row) => FIELDS.map((field) => cell(row[field])).join(","))];
   return "\uFEFF" + rows.join("\r\n") + "\r\n";
 }
 
-function toJson(meals: Meal[], lang: Lang, today: string): string {
+function toJson(entries: Entry[], lang: Lang, today: string): string {
   const { title, fields, notes } = TEXTS[lang];
-  const ordered = meals.map(toExported).map((meal) => Object.fromEntries(FIELDS.map((field) => [field, meal[field]])));
-  // Version 2 added time and time_set_by_user, version 3 added snacks.
-  return JSON.stringify({ format: "aprestable", version: 3, title, exported_on: today, fields, notes, meals: ordered }, null, 2) + "\n";
+  const rows = entries.map(toExported);
+  const list = (names: readonly Field[], keep: (slot: Exported["slot"]) => boolean) =>
+    rows.filter((row) => keep(row.slot)).map((row) => Object.fromEntries(names.map((name) => [name, row[name]])));
+  const diary = {
+    format: "aprestable",
+    // Version 2 added time and time_set_by_user, 3 added snacks, 4 added symptoms and stools.
+    version: 4,
+    title, exported_on: today, fields, notes,
+    meals: list(MEAL_FIELDS, (slot) => slot !== "symptom" && slot !== "stool"),
+    symptoms: list(SYMPTOM_FIELDS, (slot) => slot === "symptom"),
+    stools: list(STOOL_FIELDS, (slot) => slot === "stool"),
+  };
+  return JSON.stringify(diary, null, 2) + "\n";
 }

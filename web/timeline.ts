@@ -1,0 +1,76 @@
+import { chronological, isEvent, type DayEvent, type Entry } from "../shared/events.ts";
+import { isSnack, SLOTS, USUAL_TIME, type Meal } from "../shared/meals.ts";
+import { fill, h } from "./dom.ts";
+import { intensityLevel, symptomIcon, symptomName } from "./events.ts";
+import { formatNumber, shortTime, t } from "./i18n/index.ts";
+import { icon, type IconName } from "./icons.ts";
+import type { Store } from "./store.ts";
+
+/** Everything noted on a day, in the order it happened. */
+export function showTimeline(container: HTMLElement, store: Store, day: string) {
+  const meals = [...SLOTS, ...store.snacks(day)]
+    .map((slot) => ({ slot, ...store.get(day, slot) }))
+    .filter(({ noted }) => noted)
+    .map(({ slot, content }): Meal => ({ day, slot, ...content }));
+  const entries = chronological<Entry>([...meals, ...store.events(day)]);
+  fill(
+    container,
+    h("h2", { class: "heading" }, icon("timeline"), t.timeline),
+    entries.length > 0
+      ? h("ol", {}, ...entries.map((entry) => (isEvent(entry) ? eventItem(entry, store) : mealItem(entry))))
+      : h("p", {}, t.nothingNoted),
+  );
+}
+
+function item(kind: string, time: string, name: IconName, ...content: (HTMLElement | false)[]) {
+  return h(
+    "li", { class: `entry ${kind}` },
+    h("span", { class: "when" }, time), h("span", { class: "node" }, icon(name)), h("div", { class: "grow" }, ...content),
+  );
+}
+
+function fact(name: IconName, text: string, kind = "") {
+  return h("p", { class: `fact ${kind}` }, icon(name), h("span", {}, text));
+}
+
+function mealItem({ slot, time, food, feeling, feeling_note, external_sickness, sleep_hours }: Meal) {
+  const when = time !== null ? shortTime(time) : isSnack(slot) ? "?" : t.aroundTime(shortTime(USUAL_TIME[slot]));
+  const felt = [feeling !== null && t.felt(t.feelings[feeling]), feeling_note.trim()].filter(Boolean).join(t.colon);
+  return item(
+    time !== null ? "meal" : "meal about", when, isSnack(slot) ? "snack" : slot,
+    h("h3", {}, isSnack(slot) ? t.snack : t.slots[slot]),
+    food.trim() !== "" && h("p", { class: "eaten" }, food.trim()),
+    felt !== "" && fact(feeling ? `face${feeling}` : "feeling", felt, feeling ? `feeling-${feeling}` : ""),
+    external_sickness && fact("sickness", t.sickness),
+    sleep_hours > 0 && fact("sleep", t.slept(formatNumber(sleep_hours))),
+  );
+}
+
+function eventItem(event: DayEvent, store: Store) {
+  const symptom = event.kind === "symptom";
+  const name = symptom ? symptomName(event.symptom) : t.stools;
+  const element = item(
+    event.kind, shortTime(event.time), symptom ? symptomIcon(event.symptom) : `stool-${event.stool_type}`,
+    h("h3", {}, name),
+    symptom
+      ? h("p", { class: "intensity", "data-level": intensityLevel(event.intensity) }, `${event.intensity}/10 · ${t.intensities[intensityLevel(event.intensity)]}`)
+      : h("p", {}, t.stoolNames[event.stool_type]),
+    !symptom && event.stool_note !== "" && h("p", { class: "eaten" }, event.stool_note),
+  );
+
+  // It could not be entered again with its time, so deleting takes two taps.
+  const bin = h("button", {
+    type: "button", class: "round", "aria-label": t.deleteEntry(name), title: t.deleteEntry(name),
+    onclick: () => {
+      const confirm = h("button", {
+        type: "button", class: "confirm",
+        onclick: () => store.removeEvent(event.id),
+        onblur: () => confirm.replaceWith(bin),
+      }, t.confirmDelete);
+      bin.replaceWith(confirm);
+      confirm.focus({ preventScroll: true });
+    },
+  }, icon("trash"));
+  element.append(bin);
+  return element;
+}

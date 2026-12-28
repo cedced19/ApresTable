@@ -1,4 +1,4 @@
-import { addDays } from "./days.ts";
+import { addDays, isTime } from "./days.ts";
 
 export const SLOTS = ["breakfast", "lunch", "dinner"] as const;
 export type MealSlot = (typeof SLOTS)[number];
@@ -100,11 +100,11 @@ const checks: { [Field in keyof MealContent]: (value: unknown) => boolean } = {
   external_sickness: (value) => typeof value === "boolean",
   sleep_hours: (value) =>
     typeof value === "number" && value >= 0 && value <= MAX_SLEEP && Number.isInteger(value / SLEEP_STEP),
-  time: (value) => value === null || (typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)),
+  time: (value) => value === null || isTime(value),
   time_prefilled: (value) => typeof value === "boolean",
 };
 
-function isText(value: unknown): boolean {
+export function isText(value: unknown): value is string {
   return typeof value === "string" && value.length <= MAX_TEXT;
 }
 

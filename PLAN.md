@@ -33,6 +33,7 @@ There is one main screen. It opens on today, with the nearest meal already selec
 │                                        │
 │ [🌅 Petit-déj ✓] [☀ Déjeuner] [🌙 Dîner]│
 │ [🍎 16:00 · Pomme] [+ Ajouter un snack]│
+│ [  Symptômes     ] [  Selles          ]│  only for today
 │                                        │
 │ 🍴 Ce que je mange                     │
 │ ┌────────────────────────────────────┐ │
@@ -49,6 +50,11 @@ There is one main screen. It opens on today, with the nearest meal already selec
 │ 🛏 Sommeil depuis        −   0 h   +   │
 │                                        │
 │              ✓ Enregistré              │
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│
+│▓ Chronologie du jour                  ▓│  dark background
+│▓  8:30 ● Petit-déj : café, tartines   ▓│
+│▓ 14:10 ● Ballonnements 4/10 · Moyen 🗑 ▓│
+│▓ 15:05 ● Selles : saucisse lisse    🗑 ▓│
 └────────────────────────────────────────┘
 ```
 
@@ -72,6 +78,19 @@ The calendar combines the two reference apps:
 ### Snacks
 
 A button under the three meals adds a snack, as many as wanted per day. A snack only asks what was eaten and when: how it went is asked at the next meal. On today's page the time starts at the current one, on other days it starts empty. It has a bin to delete it, and shows as a small ring after the day's dots in the calendar.
+
+### Symptoms and stools
+
+Two buttons under the snack button each open a sub page:
+
+- **Symptoms:** ten common ones and a field for another. Several can be chosen at once, and each needs its own intensity from 1 to 10.
+- **Stools:** one of the seven shapes of the Bristol scale, and an optional remark. No photos.
+
+They are recorded with the time at which they are saved. That time can't be chosen or changed, so the buttons only show on today's page. Noted offline, they keep their own time. A mistake can be deleted from the timeline, in two taps because it could not be entered again with its time.
+
+### Timeline of the day
+
+At the very end of the page, on a dark background: everything noted on the selected day, in the order it happened. A meal without a time is placed at its usual one and shown as "vers 12:00". A dinner after midnight ends the evening, and a snack without a time comes last.
 
 ### Behaviour
 
@@ -152,6 +171,7 @@ server/
   export.ts             Markdown, CSV, JSON
 shared/
   meals.ts              types, starting values, validation, nearest meal
+  events.ts             symptoms and stools, chronological order
   days.ts               days, weeks and months
   api.ts                types shared by the server and the app
 web/
@@ -159,6 +179,7 @@ web/
   icons/                one SVG per icon (done)
   app.ts                startup and navigation
   login.ts  day.ts  calendar.ts  settings.ts
+  events.ts  timeline.ts
   store.ts              local copy, pending changes
   api.ts                calls to the server
   dom.ts                small helpers to build the page
@@ -266,6 +287,23 @@ CREATE TABLE meals (
 ) STRICT, WITHOUT ROWID;
 ```
 
+Symptoms and stools were added in schema version 5. A row is either one or the other:
+
+```sql
+CREATE TABLE events (
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  id         TEXT NOT NULL,             -- made by the device, so that sending twice records once
+  day        TEXT NOT NULL,
+  time       TEXT NOT NULL,             -- 'HH:MM', when it was noted
+  symptom    TEXT,                      -- a known one such as 'bloating', or the user's own words
+  intensity  INTEGER CHECK (intensity BETWEEN 1 AND 10),
+  stool_type INTEGER CHECK (stool_type BETWEEN 1 AND 7),       -- Bristol scale
+  stool_note TEXT,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, id)
+) STRICT, WITHOUT ROWID;
+```
+
 - A forgotten meal simply has no row.
 - The phone sends its own date and the server never works out "today", which avoids time zone errors.
 - `PRAGMA user_version` holds the schema version, for later changes.
@@ -281,8 +319,10 @@ Answers keep the domotic-center shape: `{ "ok": true, … }` or `{ "ok": false, 
 | `POST /api/auth/verify` | `{ email, code, lang }`: returns the token, creates the account if needed |
 | `GET /api/auth/me` | Email, language, and whether the user is an administrator |
 | `PATCH /api/me` | `{ lang }`: changes the language |
-| `GET /api/meals?from=…&to=…` | Meals between two dates |
+| `GET /api/meals?from=…&to=…` | Meals, symptoms and stools between two dates |
 | `PATCH /api/meals/:day/:slot` | Saves the fields that changed, or removes the meal if everything is back to its starting value |
+| `PUT /api/events/:id` | Records a symptom or a stool. Never changes one that exists |
+| `DELETE /api/events/:id` | Deletes it |
 | `GET /api/export?format=md\|csv\|json&today=…` | All of the user's data, dated with the user's own day |
 | `GET /api/allowed-emails` | Administrators: the list |
 | `POST /api/allowed-emails` | Administrators: `{ email }`, adds an address |
@@ -327,7 +367,7 @@ Only the fields that changed are sent. If the same field is edited on two device
 The button downloads the whole history. On phones that support it, the share sheet opens instead, so the file can go straight to another app.
 
 - **Markdown:** a short explanation of the fields and scale, then one section per day. Meant to be pasted into an LLM.
-- **CSV:** one line per meal, UTF-8 with a marker so Excel shows accents correctly.
+- **CSV:** one line per meal, symptom or stool, in chronological order, UTF-8 with a marker so Excel shows accents correctly.
 - **JSON:** the same data, with a version number and a description of the fields.
 
 Every format uses the same field names. The Markdown and JSON explanations include two points an LLM would otherwise get wrong:
@@ -336,6 +376,8 @@ Every format uses the same field names. The Markdown and JSON explanations inclu
 - Sleep is prefilled (8 h at breakfast, 0 otherwise), so an 8 may simply not have been changed.
 
 Every format also gives a `time` and a `time_set_by_user`. When the user has not set a time, `time` is the usual one (08:00, 12:00 or 19:00) and `time_set_by_user` is `false`. A snack gets the time it was added, also with `false`, or an empty `time` if that is unknown. The fields it does not ask for are empty.
+
+Symptoms and stools have their own fields: `symptom`, `intensity`, `stool_type` and `stool_note`. In Markdown and CSV they are placed among the meals, in JSON they have their own lists.
 
 The CSV has no explanation, since extra lines would break it in a spreadsheet.
 

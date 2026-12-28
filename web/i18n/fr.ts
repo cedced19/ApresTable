@@ -1,4 +1,5 @@
 import type { ErrorCode } from "../../shared/api.ts";
+import type { StoolType, Symptom } from "../../shared/events.ts";
 import type { Feeling, MealSlot } from "../../shared/meals.ts";
 
 export const fr = {
@@ -56,6 +57,36 @@ export const fr = {
   aroundTime: (time: string) => `vers ${time}`,
   clearTime: "Effacer l'heure",
 
+  // symptoms and stools
+  symptoms: "Symptômes",
+  stools: "Selles",
+  save: "Enregistrer",
+  recordedNow: "Noté à l'heure actuelle",
+  symptomNames: {
+    bloating: "Ballonnements", cramps: "Crampes", nausea: "Nausées", heartburn: "Brûlures d'estomac",
+    abdominal_pain: "Douleurs abdominales", heaviness: "Lourdeur d'estomac", burping: "Éructations", diarrhea: "Diarrhée",
+    fatigue: "Fatigue", headache: "Maux de tête",
+  } satisfies Record<Symptom, string>,
+  otherSymptom: "Autre symptôme",
+  intensity: "Intensité de 1 à 10",
+  chooseIntensity: "Choisissez l'intensité de 1 à 10",
+  intensities: { 1: "Léger", 2: "Moyen", 3: "Fort", 4: "Très fort" },
+  whichShape: "Quelle forme correspond le mieux ?",
+  stoolNames: {
+    1: "Petites boules dures", 2: "Saucisse grumeleuse", 3: "Saucisse craquelée", 4: "Saucisse lisse", 5: "Morceaux mous",
+    6: "Pâteuse, bords irréguliers", 7: "Liquide",
+  } satisfies Record<StoolType, string>,
+  stoolNote: "Une remarque ? (facultatif)",
+
+  // timeline
+  timeline: "Chronologie du jour",
+  nothingNoted: "Rien de noté pour ce jour.",
+  felt: (feeling: string) => `${feeling} depuis le dernier repas`,
+  colon: " : ",
+  slept: (value: string) => `${value} h de sommeil`,
+  deleteEntry: (name: string) => `Supprimer : ${name}`,
+  confirmDelete: "Supprimer ?",
+
   // saving
   saving: "Enregistrement…",
   saved: "Enregistré",
@@ -64,26 +95,26 @@ export const fr = {
 
   // export
   export: "Exporter",
-  exportIntro: "Tous vos repas dans un fichier.",
+  exportIntro: "Tout ce que vous avez noté, dans un fichier.",
   exportFormats: {
     md: ["Markdown", "Pour une IA"],
     csv: ["CSV", "Pour un tableur"],
     json: ["JSON", "Pour un programme"],
   },
-  exportUnsent: "Des repas n'ont pas encore été envoyés au serveur. Réessayez une fois connecté.",
+  exportUnsent: "Des données n'ont pas encore été envoyées au serveur. Réessayez une fois connecté.",
 
   // settings
   settings: "Réglages",
   close: "Fermer",
   language: "Langue",
   people: "Personnes autorisées",
-  peopleIntro: "Elles peuvent créer un compte. Leurs repas restent privés.",
+  peopleIntro: "Elles peuvent créer un compte. Leurs données restent privées.",
   administrator: "administrateur",
   addPerson: "Ajouter",
   removePerson: (email: string) => `Retirer ${email}`,
   reload: "Recharger l'application",
   logOut: "Se déconnecter",
-  unsentWarning: "Des repas n'ont pas encore été envoyés. Se déconnecter les effacera.",
+  unsentWarning: "Des données n'ont pas encore été envoyées. Se déconnecter les effacera.",
   logOutAnyway: "Se déconnecter et les effacer",
   cancel: "Annuler",
 
