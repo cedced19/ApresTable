@@ -96,6 +96,8 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
 .dot.feeling-2 { background: #ea6a1f; }
 .dot.feeling-1 { background: var(--feeling-1); }
 
+.dot.snack-dot { background: none; box-shadow: inset 0 0 0 2px var(--main); }
+
 .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .tabs button {
   position: relative; display: grid; justify-items: center; gap: 2px; padding: 10px 4px 8px;
@@ -106,6 +108,15 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
 .tabs button[aria-pressed="true"] { background: var(--main); color: var(--white); }
 .tick { position: absolute; top: 6px; right: 8px; line-height: 0; }
 .tabs .tick .icon { width: 18px; height: 18px; stroke-width: 3; }
+
+.meals { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.snacks { display: flex; flex-wrap: wrap; gap: 8px; }
+.snacks button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 22px; font-size: 15px; font-weight: 600; color: var(--main-dark); }
+.snacks .icon { width: 20px; height: 20px; }
+.snack { max-width: 100%; background: var(--white); box-shadow: 0 4px 18px rgb(14 80 100 / 10%); }
+.snack span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
+.snack[aria-pressed="true"] { background: var(--main); color: var(--white); }
+.add-snack { flex: 1 0 auto; border: 1.5px dashed #7fb6c4; }
 
 .form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; transition: opacity 0.15s; }
 .form[inert] { opacity: 0.5; }
@@ -226,6 +237,7 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
   .date-button:hover { background: rgb(255 255 255 / 16%); }
   .day:hover:not(:disabled, [aria-pressed="true"]) .number { background: var(--soft); }
   .main:hover:not(:disabled) { background: var(--main-dark); }
+  .add-snack:hover { background: var(--soft); }
   .time:hover:not([aria-pressed="true"]) { background: var(--soft); }
   .choice:hover:not(:disabled, [aria-pressed="true"]) { background: var(--pale); }
   .round.filled:hover:not(:disabled) { background: var(--main-dark); }

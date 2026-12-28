@@ -32,6 +32,7 @@ There is one main screen. It opens on today, with the nearest meal already selec
 │  ●●                                    │  one dot per meal
 │                                        │
 │ [🌅 Petit-déj ✓] [☀ Déjeuner] [🌙 Dîner]│
+│ [🍎 16:00 · Pomme] [+ Ajouter un snack]│
 │                                        │
 │ 🍴 Ce que je mange                     │
 │ ┌────────────────────────────────────┐ │
@@ -67,6 +68,10 @@ The calendar combines the two reference apps:
 | `external_sickness` | Switch with a thermometer icon | Off |
 | `sleep_hours` | − / + in steps of 0.5 h, with a bed icon | 8 for breakfast, 0 for lunch and dinner |
 | `time` | Optional. Five one-tap times around the usual hour (tap again to clear), or a field for the exact minute | Not set. Shown as "vers 12:00" |
+
+### Snacks
+
+A button under the three meals adds a snack, as many as wanted per day. A snack only asks what was eaten and when: how it went is asked at the next meal. On today's page the time starts at the current one, on other days it starts empty. It has a bin to delete it, and shows as a small ring after the day's dots in the calendar.
 
 ### Behaviour
 
@@ -247,13 +252,14 @@ CREATE TABLE allowed_emails (
 CREATE TABLE meals (
   user_id           INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   day               TEXT NOT NULL,      -- 'YYYY-MM-DD', the user's local date
-  slot              TEXT NOT NULL CHECK (slot IN ('breakfast','lunch','dinner')),
+  slot              TEXT NOT NULL CHECK (slot IN ('breakfast','lunch','dinner') OR slot GLOB 'snack-?*'),
   food              TEXT NOT NULL DEFAULT '',
   feeling           INTEGER CHECK (feeling BETWEEN 1 AND 5),   -- 5 = very good
   feeling_note      TEXT NOT NULL DEFAULT '',
   external_sickness INTEGER NOT NULL DEFAULT 0 CHECK (external_sickness IN (0,1)),
   sleep_hours       REAL NOT NULL DEFAULT 0 CHECK (sleep_hours BETWEEN 0 AND 24),
   time              TEXT,               -- 'HH:MM', NULL until the user sets it (added in schema version 2)
+  time_prefilled    INTEGER NOT NULL DEFAULT 0 CHECK (time_prefilled IN (0,1)), -- 1 when the app filled in the time (schema version 4)
   created_at        TEXT NOT NULL,
   updated_at        TEXT NOT NULL,
   PRIMARY KEY (user_id, day, slot)
@@ -329,7 +335,7 @@ Every format uses the same field names. The Markdown and JSON explanations inclu
 - A missing meal means "not noted", not "skipped".
 - Sleep is prefilled (8 h at breakfast, 0 otherwise), so an 8 may simply not have been changed.
 
-Every format also gives a `time` and a `time_set_by_user`. When the user has not set a time, `time` is the usual one (08:00, 12:00 or 19:00) and `time_set_by_user` is `false`.
+Every format also gives a `time` and a `time_set_by_user`. When the user has not set a time, `time` is the usual one (08:00, 12:00 or 19:00) and `time_set_by_user` is `false`. A snack gets the time it was added, also with `false`, or an empty `time` if that is unknown. The fields it does not ask for are empty.
 
 The CSV has no explanation, since extra lines would break it in a spreadsheet.
 
@@ -365,7 +371,7 @@ Nearest-meal tests cover the edges: 09:59, 10:00, 15:29, 15:30, 23:59 and 00:30.
 
 ## 12. Left out of the first version
 
-Snacks, photos, reminders, charts, built-in AI analysis, data import, dark mode and account deletion from the app.
+Photos, reminders, charts, built-in AI analysis, data import, dark mode and account deletion from the app.
 
 The first addition I would make is an automatic daily copy of the database, using the backup function in `node:sqlite`. Copying the file by hand while the server is running can give an incomplete copy.
 

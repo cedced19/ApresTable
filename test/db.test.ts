@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { Database } from "../server/db.ts";
+import type { Slot } from "../shared/meals.ts";
 
 function withUsers() {
   const db = new Database(":memory:");
@@ -25,7 +26,7 @@ test("a meal starts from its default values and changes add up", () => {
   const { db, ana } = withUsers();
   assert.deepEqual(db.saveMeal(ana.id, "2026-12-28", "breakfast", { food: "café" }), {
     day: "2026-12-28", slot: "breakfast", food: "café", feeling: null, feeling_note: "",
-    external_sickness: false, sleep_hours: 8, time: null,
+    external_sickness: false, sleep_hours: 8, time: null, time_prefilled: false,
   });
   db.saveMeal(ana.id, "2026-12-28", "breakfast", { feeling: 4, sleep_hours: 6.5 });
   const [meal] = db.meals(ana.id, "2026-12-28", "2026-12-28");
@@ -43,7 +44,19 @@ test("the time is only stored when the user sets it", () => {
   assert.equal(save({ time: null })?.time, null);
 });
 
-test("a database made before times existed keeps its meals", () => {
+test("a time filled in by the app is remembered as such, and is not an answer", () => {
+  const { db, ana } = withUsers();
+  const save = (patch: object) => db.saveMeal(ana.id, "2026-12-28", "snack-a", patch);
+  save({ food: "pomme", time: "16:12", time_prefilled: true });
+  const [snack] = db.allMeals(ana.id);
+  assert.deepEqual([snack?.time, snack?.time_prefilled], ["16:12", true]);
+  assert.equal(save({ time: "16:00", time_prefilled: false })?.time_prefilled, false);
+  assert.notEqual(save({ food: "" }), null, "a time chosen by the user is kept");
+  save({ time: "16:12", time_prefilled: true });
+  assert.deepEqual(db.allMeals(ana.id), []);
+});
+
+test("a database made by the first version keeps its meals", () => {
   const folder = mkdtempSync(join(tmpdir(), "aprestable-"));
   try {
     const path = join(folder, "old.db");
@@ -65,13 +78,28 @@ test("a database made before times existed keeps its meals", () => {
       const db = new Database(path);
       assert.deepEqual(db.allMeals(1), [{
         day: "2026-12-28", slot: "breakfast", food: "café", feeling: 4, feeling_note: "bien",
-        external_sickness: false, sleep_hours: 7.5, time: null,
+        external_sickness: false, sleep_hours: 7.5, time: null, time_prefilled: false,
       }]);
+      db.saveMeal(1, "2026-12-28", "snack-a", { food: "pomme" });
+      db.saveMeal(1, "2026-12-28", "snack-a", { food: "" });
       db.close();
     }
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+test("a day can have several snacks, listed after the meals and by time", () => {
+  const { db, ana } = withUsers();
+  const save = (slot: Slot, patch: object) => db.saveMeal(ana.id, "2026-12-28", slot, patch);
+  save("snack-a", { food: "sans heure" });
+  save("snack-c", { food: "goûter", time: "16:00" });
+  save("dinner", { food: "soupe" });
+  save("snack-b", { food: "matin", time: "10:00" });
+  assert.deepEqual(db.allMeals(ana.id).map((meal) => meal.food), ["soupe", "matin", "goûter", "sans heure"]);
+  assert.equal(save("snack-b", { food: "", time: null }), null);
+  assert.equal(db.allMeals(ana.id).length, 3);
+  assert.throws(() => save("brunch" as Slot, { food: "x" }), /CHECK/);
 });
 
 test("clearing a meal removes it", () => {

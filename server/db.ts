@@ -45,11 +45,36 @@ const MIGRATIONS = [
   `,
   // Time of the meal, NULL as long as the user has not set it.
   `ALTER TABLE meals ADD COLUMN time TEXT CHECK (time GLOB '[0-2][0-9]:[0-5][0-9]');`,
+  // Snacks, as many as wanted per day: 'snack-…'. SQLite cannot change a CHECK,
+  // so the table is copied into a new one.
+  `
+  CREATE TABLE meals_new (
+    user_id           INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    day               TEXT NOT NULL,
+    slot              TEXT NOT NULL CHECK (slot IN ('breakfast','lunch','dinner') OR slot GLOB 'snack-?*'),
+    food              TEXT NOT NULL DEFAULT '',
+    feeling           INTEGER CHECK (feeling BETWEEN 1 AND 5),
+    feeling_note      TEXT NOT NULL DEFAULT '',
+    external_sickness INTEGER NOT NULL DEFAULT 0 CHECK (external_sickness IN (0,1)),
+    sleep_hours       REAL NOT NULL DEFAULT 0 CHECK (sleep_hours BETWEEN 0 AND 24),
+    time              TEXT CHECK (time GLOB '[0-2][0-9]:[0-5][0-9]'),
+    created_at        TEXT NOT NULL,
+    updated_at        TEXT NOT NULL,
+    PRIMARY KEY (user_id, day, slot)
+  ) STRICT, WITHOUT ROWID;
+  INSERT INTO meals_new (user_id, day, slot, food, feeling, feeling_note, external_sickness, sleep_hours, time, created_at, updated_at)
+    SELECT user_id, day, slot, food, feeling, feeling_note, external_sickness, sleep_hours, time, created_at, updated_at FROM meals;
+  DROP TABLE meals;
+  ALTER TABLE meals_new RENAME TO meals;
+  `,
+  // The time of a new snack is filled in by the app: 1 until the user changes it.
+  `ALTER TABLE meals ADD COLUMN time_prefilled INTEGER NOT NULL DEFAULT 0 CHECK (time_prefilled IN (0,1));`,
 ];
 
-const MEAL_COLUMNS = "day, slot, food, feeling, feeling_note, external_sickness, sleep_hours, time";
-// Meals of a day in the order they are eaten, not in alphabetical order.
-const MEAL_ORDER = "day, CASE slot WHEN 'breakfast' THEN 1 WHEN 'lunch' THEN 2 ELSE 3 END";
+const MEAL_COLUMNS = "day, slot, food, feeling, feeling_note, external_sickness, sleep_hours, time, time_prefilled";
+// The three meals in the order they are eaten, then snacks by time.
+const MEAL_ORDER =
+  "day, CASE slot WHEN 'breakfast' THEN 1 WHEN 'lunch' THEN 2 WHEN 'dinner' THEN 3 ELSE 4 END, time IS NULL, time, slot";
 
 export class Database {
   #db: DatabaseSync;
@@ -147,16 +172,16 @@ export class Database {
     const now = new Date().toISOString();
     this.#db
       .prepare(
-        `INSERT INTO meals (user_id, ${MEAL_COLUMNS}, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO meals (user_id, ${MEAL_COLUMNS}, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (user_id, day, slot) DO UPDATE SET
            food = excluded.food, feeling = excluded.feeling, feeling_note = excluded.feeling_note,
            external_sickness = excluded.external_sickness, sleep_hours = excluded.sleep_hours,
-           time = excluded.time,
+           time = excluded.time, time_prefilled = excluded.time_prefilled,
            updated_at = excluded.updated_at`,
       )
       .run(
         userId, day, slot, meal.food, meal.feeling, meal.feeling_note,
-        meal.external_sickness ? 1 : 0, meal.sleep_hours, meal.time, now, now,
+        meal.external_sickness ? 1 : 0, meal.sleep_hours, meal.time, meal.time_prefilled ? 1 : 0, now, now,
       );
     return meal;
   }
@@ -172,5 +197,6 @@ function toMeal(row: Record<string, unknown>): Meal {
     external_sickness: row.external_sickness === 1,
     sleep_hours: row.sleep_hours as number,
     time: row.time as string | null,
+    time_prefilled: row.time_prefilled === 1,
   };
 }

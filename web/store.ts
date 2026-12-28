@@ -3,7 +3,7 @@
 // nothing is lost if the phone closes the app or has no network.
 
 import { addDays, monthGrid } from "../shared/days.ts";
-import { emptyMeal, isEmpty, type Meal, type MealContent, type MealPatch, type Slot } from "../shared/meals.ts";
+import { emptyMeal, isEmpty, isSnack, type Meal, type MealContent, type MealPatch, type Slot, type SnackSlot } from "../shared/meals.ts";
 import { ApiError, getMeals, patchMeal, Unreachable } from "./api.ts";
 
 const SEND_DELAY = 600;
@@ -30,27 +30,47 @@ export class Store {
   /** When each meal last changed here, to ignore older answers of the server. */
   #changes = new Map<string, number>();
   #clock = 0;
+  /**
+   * Meals and months kept in memory: decoding years of meals for each day of
+   * the calendar would make typing slow. Unsent changes are always read again,
+   * as another tab may have added some.
+   */
+  #memory: Partial<Stored> = {};
+  #snacksByDay: Map<string, SnackSlot[]> | null = null;
+  #onStorage = () => this.#forget();
 
   /** Each account has its own data, in case several people share a device. */
   constructor(email: string) {
     this.#prefix = `aprestable.${email}.`;
     if (this.hasPending()) this.status = "local";
+    window.addEventListener("storage", this.#onStorage); // changed by another tab
+  }
+
+  #forget() {
+    this.#memory = {};
+    this.#snacksByDay = null;
   }
 
   #read<Name extends keyof Stored>(name: Name): Stored[Name] {
+    const known = this.#memory[name];
+    if (known) return known as Stored[Name];
     const text = localStorage.getItem(this.#prefix + name);
-    if (text !== null) return JSON.parse(text);
-    return (name === "months" ? [] : {}) as Stored[Name];
+    const value = (text !== null ? JSON.parse(text) : name === "months" ? [] : {}) as Stored[Name];
+    if (name !== "pending") this.#memory[name] = value;
+    return value;
   }
 
   #write<Name extends keyof Stored>(name: Name, value: Stored[Name]) {
     const text = JSON.stringify(value);
+    this.#snacksByDay = null;
+    if (name !== "pending") this.#memory[name] = value;
     try {
       localStorage.setItem(this.#prefix + name, text);
     } catch {
       // Storage is full. Meals can be downloaded again, unsent changes cannot.
       localStorage.removeItem(this.#prefix + "meals");
       localStorage.removeItem(this.#prefix + "months");
+      this.#forget();
       if (name === "pending") localStorage.setItem(this.#prefix + name, text);
     }
   }
@@ -59,6 +79,24 @@ export class Store {
     const key: Key = `${day}/${slot}`;
     const content = { ...emptyMeal(slot), ...this.#read("meals")[key], ...this.#read("pending")[key] };
     return { content, noted: !isEmpty(slot, content) };
+  }
+
+  /** The snacks of a day, by time. Those without a time come last. */
+  snacks(day: string): SnackSlot[] {
+    this.#snacksByDay ??= this.#findSnacks();
+    const order = (slot: SnackSlot) => `${this.get(day, slot).content.time ?? "99:99"} ${slot}`;
+    return (this.#snacksByDay.get(day) ?? [])
+      .filter((slot) => this.get(day, slot).noted)
+      .sort((a, b) => (order(a) < order(b) ? -1 : 1));
+  }
+
+  #findSnacks(): Map<string, SnackSlot[]> {
+    const found = new Map<string, SnackSlot[]>();
+    for (const key of new Set([...Object.keys(this.#read("meals")), ...Object.keys(this.#read("pending"))])) {
+      const [day, slot] = key.split("/") as [string, Slot];
+      if (isSnack(slot)) found.set(day, [...(found.get(day) ?? []), slot]);
+    }
+    return found;
   }
 
   hasPending(): boolean {
@@ -169,10 +207,12 @@ export class Store {
   erase() {
     clearTimeout(this.#timer);
     for (const name of ["meals", "pending", "months"]) localStorage.removeItem(this.#prefix + name);
+    this.#forget();
   }
 
   stop() {
     clearTimeout(this.#timer);
+    window.removeEventListener("storage", this.#onStorage);
     this.onChange = () => {};
   }
 

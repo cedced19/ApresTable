@@ -1,5 +1,5 @@
 import type { ErrorCode } from "../../shared/api.ts";
-import type { Feeling, Slot } from "../../shared/meals.ts";
+import type { Feeling, MealSlot } from "../../shared/meals.ts";
 
 export const fr = {
   // login
@@ -29,10 +29,15 @@ export const fr = {
   openCalendar: "Ouvrir le calendrier",
   closeCalendar: "Fermer le calendrier",
   mealsNoted: (count: number) => (count > 1 ? `${count} repas notés` : `${count} repas noté`),
+  snacksNoted: (count: number) => (count > 1 ? `${count} snacks` : `${count} snack`),
 
   // meals
-  slots: { breakfast: "Petit-déj", lunch: "Déjeuner", dinner: "Dîner" } satisfies Record<Slot, string>,
+  slots: { breakfast: "Petit-déj", lunch: "Déjeuner", dinner: "Dîner" } satisfies Record<MealSlot, string>,
   noted: "noté",
+  snack: "Snack",
+  addSnack: "Ajouter un snack",
+  removeSnack: "Supprimer ce snack",
+  snackHint: "Une pomme, un yaourt…",
   food: "Ce que je mange",
   foodHint: "Pâtes au saumon, salade, un café…",
   since: "Depuis le dernier repas",
@@ -46,6 +51,8 @@ export const fr = {
   moreSleep: "Plus de sommeil",
   hours: (value: string) => `${value} h`,
   time: "Heure du repas",
+  snackTime: "Heure du snack",
+  unknownTime: "Quand ?",
   aroundTime: (time: string) => `vers ${time}`,
   clearTime: "Effacer l'heure",
 

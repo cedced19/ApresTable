@@ -27,10 +27,15 @@ export const en: Messages = {
   openCalendar: "Open the calendar",
   closeCalendar: "Close the calendar",
   mealsNoted: (count) => (count === 1 ? "1 meal noted" : `${count} meals noted`),
+  snacksNoted: (count) => (count === 1 ? "1 snack" : `${count} snacks`),
 
   // meals
   slots: { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner" },
   noted: "noted",
+  snack: "Snack",
+  addSnack: "Add a snack",
+  removeSnack: "Delete this snack",
+  snackHint: "An apple, a yoghurt…",
   food: "What I eat",
   foodHint: "Salmon pasta, salad, a coffee…",
   since: "Since the last meal",
@@ -44,6 +49,8 @@ export const en: Messages = {
   moreSleep: "More sleep",
   hours: (value) => `${value} h`,
   time: "Time of the meal",
+  snackTime: "Time of the snack",
+  unknownTime: "When?",
   aroundTime: (time) => `around ${time}`,
   clearTime: "Clear the time",
 

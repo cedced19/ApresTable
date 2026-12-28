@@ -34,12 +34,13 @@ import savedOnPhone from "./icons/saved-on-phone.svg";
 import settings from "./icons/settings.svg";
 import sickness from "./icons/sickness.svg";
 import sleep from "./icons/sleep.svg";
+import snack from "./icons/snack.svg";
 import trash from "./icons/trash.svg";
 
 const SOURCES = {
   breakfast, calendar, check, chevronDown, chevronLeft, chevronRight, clock, close, dinner, export: exportIcon, exportCsv,
   exportJson, exportMarkdown, face1, face2, face3, face4, face5, feeling, food, language, lock, logout, lunch, mail,
-  minus, people, plus, reload, savedOnPhone, settings, sickness, sleep, trash,
+  minus, people, plus, reload, savedOnPhone, settings, sickness, sleep, snack, trash,
 };
 
 export type IconName = keyof typeof SOURCES;

@@ -1,7 +1,10 @@
 import { addDays } from "./days.ts";
 
 export const SLOTS = ["breakfast", "lunch", "dinner"] as const;
-export type Slot = (typeof SLOTS)[number];
+export type MealSlot = (typeof SLOTS)[number];
+/** A day can have several snacks: each has its own identifier. */
+export type SnackSlot = `snack-${string}`;
+export type Slot = MealSlot | SnackSlot;
 
 /** 1 = very bad, 5 = very good. */
 export type Feeling = 1 | 2 | 3 | 4 | 5;
@@ -11,7 +14,7 @@ export const MAX_SLEEP = 24;
 export const SLEEP_STEP = 0.5;
 
 /** When each meal is assumed to take place, unless the user sets a time. */
-export const USUAL_TIME: Record<Slot, string> = { breakfast: "08:00", lunch: "12:00", dinner: "19:00" };
+export const USUAL_TIME: Record<MealSlot, string> = { breakfast: "08:00", lunch: "12:00", dinner: "19:00" };
 
 export interface MealContent {
   food: string;
@@ -22,8 +25,10 @@ export interface MealContent {
   external_sickness: boolean;
   /** Hours slept since the previous meal. */
   sleep_hours: number;
-  /** "HH:MM", or null as long as the user has not set it. */
+  /** "HH:MM", or null when unknown. */
   time: string | null;
+  /** The app filled in the time and the user has not changed it. */
+  time_prefilled: boolean;
 }
 
 export interface Meal extends MealContent {
@@ -35,7 +40,16 @@ export interface Meal extends MealContent {
 export type MealPatch = Partial<MealContent>;
 
 export function isSlot(value: unknown): value is Slot {
-  return SLOTS.includes(value as Slot);
+  return SLOTS.includes(value as MealSlot) || (typeof value === "string" && /^snack-[a-z0-9]{1,16}$/.test(value));
+}
+
+export function isSnack(slot: Slot): slot is SnackSlot {
+  return slot.startsWith("snack-");
+}
+
+/** Based on the time, so that snacks sort in the order they were added. */
+export function newSnack(): SnackSlot {
+  return `snack-${Date.now().toString(36)}`;
 }
 
 export function emptyMeal(slot: Slot): MealContent {
@@ -46,6 +60,7 @@ export function emptyMeal(slot: Slot): MealContent {
     external_sickness: false,
     sleep_hours: slot === "breakfast" ? 8 : 0,
     time: null,
+    time_prefilled: false,
   };
 }
 
@@ -57,7 +72,7 @@ export function isEmpty(slot: Slot, meal: MealContent): boolean {
     meal.feeling_note.trim() === "" &&
     !meal.external_sickness &&
     meal.sleep_hours === emptyMeal(slot).sleep_hours &&
-    meal.time === null
+    (meal.time === null || meal.time_prefilled)
   );
 }
 
@@ -65,14 +80,14 @@ export function isEmpty(slot: Slot, meal: MealContent): boolean {
  * The meal whose usual time is the closest. The limits are the halfway points:
  * 10:00 and 15:30.
  */
-export function nearestSlot(date: Date): Slot {
+export function nearestSlot(date: Date): MealSlot {
   const minutes = date.getHours() * 60 + date.getMinutes();
   if (minutes < 10 * 60) return "breakfast";
   if (minutes < 15 * 60 + 30) return "lunch";
   return "dinner";
 }
 
-export function previousMeal(day: string, slot: Slot): { day: string; slot: Slot } {
+export function previousMeal(day: string, slot: MealSlot): { day: string; slot: MealSlot } {
   if (slot === "dinner") return { day, slot: "lunch" };
   if (slot === "lunch") return { day, slot: "breakfast" };
   return { day: addDays(day, -1), slot: "dinner" };
@@ -86,6 +101,7 @@ const checks: { [Field in keyof MealContent]: (value: unknown) => boolean } = {
   sleep_hours: (value) =>
     typeof value === "number" && value >= 0 && value <= MAX_SLEEP && Number.isInteger(value / SLEEP_STEP),
   time: (value) => value === null || (typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)),
+  time_prefilled: (value) => typeof value === "boolean",
 };
 
 function isText(value: unknown): boolean {

@@ -7,6 +7,11 @@ export function isDay(value: unknown): value is string {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
+/** "HH:MM" on the user's clock. */
+export function localTime(date: Date): string {
+  return [date.getHours(), date.getMinutes()].map((part) => String(part).padStart(2, "0")).join(":");
+}
+
 /** The day it is on this device's clock. */
 export function localDay(date: Date): string {
   const pad = (n: number, width = 2) => String(n).padStart(width, "0");

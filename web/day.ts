@@ -1,9 +1,9 @@
 // The main screen: the calendar, and one meal to fill in.
 
-import { addDays, addMonths, localDay, monthOf } from "../shared/days.ts";
+import { addDays, addMonths, localDay, localTime, monthOf } from "../shared/days.ts";
 import {
-  MAX_SLEEP, MAX_TEXT, nearestSlot, previousMeal, SLEEP_STEP, SLOTS, USUAL_TIME,
-  type Feeling, type MealPatch, type Slot,
+  isSnack, MAX_SLEEP, MAX_TEXT, nearestSlot, newSnack, previousMeal, SLEEP_STEP, SLOTS, USUAL_TIME,
+  type Feeling, type MealContent, type MealPatch, type MealSlot, type Slot,
 } from "../shared/meals.ts";
 import { monthView, weekStrip } from "./calendar.ts";
 import { fill, h } from "./dom.ts";
@@ -14,10 +14,11 @@ import type { Status, Store } from "./store.ts";
 const FEELINGS: Feeling[] = [5, 4, 3, 2, 1]; // green to red
 const MAX_LOADING = 3000;
 /** One-tap times. Any other time can be picked in the field next to them. */
-const TIME_CHOICES: Record<Slot, string[]> = {
+const TIME_CHOICES: Record<MealSlot | "snack", string[]> = {
   breakfast: ["07:00", "07:30", "08:00", "08:30", "09:00"],
   lunch: ["11:30", "12:00", "12:30", "13:00", "13:30"],
   dinner: ["18:30", "19:00", "19:30", "20:00", "20:30"],
+  snack: ["10:00", "15:00", "16:00", "17:00", "22:00"],
 };
 
 export interface Place {
@@ -39,11 +40,14 @@ export class DayScreen {
   /** The month shown when the calendar is open. */
   #month: string | null = null;
   #loaded = new Set<string>();
+  /** The meal to come back to after a snack. */
+  #lastMeal: MealSlot = "breakfast";
   #form: MealForm;
 
   #head = h("div", { class: "head" });
   #calendar = h("section", { class: "card calendar" });
   #tabs = h("div", { class: "tabs", role: "group" });
+  #snacks = h("div", { class: "snacks" });
   #formPlace = h("div");
   #status = h("p", { class: "status", role: "status" });
 
@@ -51,20 +55,40 @@ export class DayScreen {
     this.#store = store;
     this.#actions = actions;
     this.place = place;
-    this.#form = mealForm(store, place);
-    this.root = h("main", { class: "screen" }, this.#head, this.#calendar, this.#tabs, this.#formPlace, this.#status);
+    this.#form = this.#newForm(place);
+    this.root = h(
+      "main", { class: "screen" },
+      this.#head, this.#calendar, h("div", { class: "meals" }, this.#tabs, this.#snacks), this.#formPlace, this.#status,
+    );
     store.onChange = () => this.#refresh();
     this.goTo(place);
   }
 
-  goTo(place: Place) {
+  /** `time` is suggested for a new snack. */
+  goTo(place: Place, time: string | null = null) {
     this.place = place;
     this.#month = null;
     if (this.#store.status === "saved") this.#store.status = "idle"; // it was about another meal
-    this.#form = mealForm(this.#store, place);
+    if (!isSnack(place.slot)) this.#lastMeal = place.slot;
+    this.#form = this.#newForm(place, time);
     this.#formPlace.replaceChildren(this.#form.element);
     this.#refresh();
     void this.#load(monthOf(place.day));
+  }
+
+  #newForm(place: Place, time: string | null = null): MealForm {
+    return mealForm(this.#store, place, time, () => {
+      if (this.#store.get(place.day, place.slot).noted) this.#store.edit(place.day, place.slot, { food: "", time: null, time_prefilled: false });
+      this.goTo({ day: place.day, slot: this.#lastMeal });
+    });
+  }
+
+  /** Nothing is saved until something is typed. On another day, the current time would be wrong. */
+  #addSnack() {
+    const { day } = this.place;
+    const now = new Date();
+    this.goTo({ day, slot: newSnack() }, day === localDay(now) ? localTime(now) : null);
+    this.#form.element.querySelector("textarea")?.focus();
   }
 
   /** Gets fresh data, for example when the app comes back to the screen. */
@@ -101,7 +125,7 @@ export class DayScreen {
 
     const options = {
       store: this.#store, today, selected: day,
-      onPick: (picked: string) => this.goTo({ day: picked, slot: picked === today ? nearestSlot(new Date()) : slot }),
+      onPick: (picked: string) => this.goTo({ day: picked, slot: picked === today ? nearestSlot(new Date()) : this.#lastMeal }),
     };
     fill(this.#calendar, this.#month ? monthView(this.#month, options) : weekStrip(options));
 
@@ -117,6 +141,23 @@ export class DayScreen {
         icon(each), h("span", {}, t.slots[each]), noted && h("span", { class: "tick" }, icon("check")),
       );
     }));
+
+    const snacks: Slot[] = this.#store.snacks(day);
+    if (isSnack(slot) && !snacks.includes(slot)) snacks.push(slot); // the one being added
+    fill(
+      this.#snacks,
+      ...snacks.map((each) =>
+        h(
+          "button",
+          {
+            type: "button", class: "snack", "data-key": each, "aria-pressed": String(each === slot),
+            onclick: () => this.goTo({ day, slot: each }),
+          },
+          icon("snack"), h("span", {}, snackName(this.#store.get(day, each).content)),
+        ),
+      ),
+      h("button", { type: "button", class: "add-snack", "data-key": "add-snack", onclick: () => this.#addSnack() }, icon("plus"), t.addSnack),
+    );
 
     this.#form.update();
     showStatus(this.#status, this.#store.status);
@@ -144,7 +185,7 @@ export class DayScreen {
         "div",
         { class: "date" },
         roundButton("chevronLeft", month ? t.previousMonth : t.previousDay, "previous", () =>
-          month ? this.#showMonth(addMonths(month, -1)) : this.goTo({ ...this.place, day: addDays(day, -1) })),
+          month ? this.#showMonth(addMonths(month, -1)) : this.goTo({ slot: this.#lastMeal, day: addDays(day, -1) })),
         h(
           "button",
           {
@@ -158,7 +199,7 @@ export class DayScreen {
           icon("chevronDown"),
         ),
         roundButton("chevronRight", month ? t.nextMonth : t.nextDay, "next", () =>
-          month ? this.#showMonth(addMonths(month, 1)) : this.goTo({ ...this.place, day: addDays(day, 1) }),
+          month ? this.#showMonth(addMonths(month, 1)) : this.goTo({ slot: this.#lastMeal, day: addDays(day, 1) }),
           month ? month >= monthOf(today) : day >= today),
       ),
     );
@@ -185,11 +226,22 @@ interface MealForm {
   update: () => void;
 }
 
-function mealForm(store: Store, { day, slot }: Place): MealForm {
+/** For a snack, only what was eaten and when: the next meal asks how it went. */
+function mealForm(store: Store, { day, slot }: Place, time: string | null, onRemove: () => void): MealForm {
+  const snack = isSnack(slot);
   const edit = (patch: MealPatch) => store.edit(day, slot, patch);
   const current = () => store.get(day, slot).content;
 
-  const food = textArea("food", t.foodHint, (text) => edit({ food: text }));
+  // The time filled in by the app, saved along with the food. Kept here as well,
+  // in case the food is erased and typed again. Dropped once the user decides.
+  let prefilled = time ?? (current().time_prefilled ? current().time : null);
+  const setTime = (chosen: string | null) => {
+    prefilled = null;
+    edit({ time: chosen, time_prefilled: false });
+  };
+
+  const food = textArea("food", snack ? t.snackHint : t.foodHint, (text) =>
+    edit({ food: text, ...(prefilled !== null && current().time === null && { time: prefilled, time_prefilled: true }) }));
   const note = textArea("note", t.note, (text) => edit({ feeling_note: text }));
   note.setAttribute("aria-label", t.note);
 
@@ -224,26 +276,34 @@ function mealForm(store: Store, { day, slot }: Place): MealForm {
 
   // Without a time, the field shows the usual one as a hint: "vers 12:00".
   const timeInput = h("input", {
-    type: "time", "aria-label": t.time,
-    oninput: () => edit({ time: timeInput.value || null }),
+    type: "time", "aria-label": snack ? t.snackTime : t.time,
+    oninput: () => setTime(timeInput.value || null),
   });
-  const clearTime = roundButton("close", t.clearTime, "clear-time", () => edit({ time: null }));
+  const clearTime = roundButton("close", t.clearTime, "clear-time", () => setTime(null));
   const timeField = h(
-    "span", { class: "time-field", "data-hint": t.aroundTime(shortTime(USUAL_TIME[slot])) }, timeInput, clearTime,
+    "span", { class: "time-field", "data-hint": snack ? t.unknownTime : t.aroundTime(shortTime(USUAL_TIME[slot])) }, timeInput, clearTime,
   );
-  const times = TIME_CHOICES[slot].map((time) =>
+  const choices = TIME_CHOICES[snack ? "snack" : slot];
+  const isChosen = (choice: string) => current().time === choice && !current().time_prefilled;
+  const times = choices.map((choice) =>
     h(
       "button",
-      { type: "button", class: "time", onclick: () => edit({ time: current().time === time ? null : time }) },
-      shortTime(time),
+      { type: "button", class: "time", onclick: () => setTime(isChosen(choice) ? null : choice) },
+      shortTime(choice),
     ),
   );
 
   const element = h(
     "div",
     { class: "form" },
-    h("section", { class: "card" }, h("label", { class: "heading", for: "food" }, icon("food"), t.food), food),
     h(
+      "section",
+      { class: "card" },
+      h("div", { class: "heading" }, h("label", { class: "heading grow", for: "food" }, icon(snack ? "snack" : "food"), t.food),
+        snack && roundButton("trash", t.removeSnack, "remove", onRemove)),
+      food,
+    ),
+    !snack && h(
       "section",
       { class: "card" },
       h("h2", { class: "heading" }, icon("feeling"), t.since),
@@ -251,7 +311,7 @@ function mealForm(store: Store, { day, slot }: Place): MealForm {
       h("div", { class: "faces", role: "group", "aria-label": t.since }, ...faces),
       note,
     ),
-    h(
+    !snack && h(
       "section",
       { class: "card rows" },
       sickness,
@@ -260,8 +320,8 @@ function mealForm(store: Store, { day, slot }: Place): MealForm {
     h(
       "section",
       { class: "card" },
-      h("div", { class: "row" }, icon("clock"), h("span", { class: "grow" }, t.time), timeField),
-      h("div", { class: "times", role: "group", "aria-label": t.time }, ...times),
+      h("div", { class: "row" }, icon("clock"), h("span", { class: "grow" }, snack ? t.snackTime : t.time), timeField),
+      h("div", { class: "times", role: "group", "aria-label": snack ? t.snackTime : t.time }, ...times),
     ),
   );
 
@@ -277,11 +337,13 @@ function mealForm(store: Store, { day, slot }: Place): MealForm {
       less.disabled = content.sleep_hours <= 0;
       more.disabled = content.sleep_hours >= MAX_SLEEP;
 
-      if (timeInput.value !== (content.time ?? "")) timeInput.value = content.time ?? "";
-      timeField.classList.toggle("set", content.time !== null);
-      clearTime.hidden = content.time === null;
-      times.forEach((button, i) => button.setAttribute("aria-pressed", String(TIME_CHOICES[slot][i] === content.time)));
+      const shown = content.time ?? prefilled;
+      if (timeInput.value !== (shown ?? "")) timeInput.value = shown ?? "";
+      timeField.classList.toggle("set", shown !== null);
+      clearTime.hidden = shown === null;
+      times.forEach((button, i) => button.setAttribute("aria-pressed", String(isChosen(choices[i]!))));
 
+      if (snack) return;
       const before = previousMeal(day, slot);
       const eaten = store.get(before.day, before.slot).content.food.trim();
       reminder.hidden = eaten === "";
@@ -289,6 +351,12 @@ function mealForm(store: Store, { day, slot }: Place): MealForm {
       reminder.replaceChildren(h("strong", {}, before.day === day ? t.sameDay(name) : t.dayBefore(name)), " ", eaten);
     },
   };
+}
+
+/** "16:00 · Pomme", to tell snacks apart. */
+function snackName({ time, food }: MealContent): string {
+  const firstLine = food.trim().split("\n")[0];
+  return [time && shortTime(time), firstLine].filter(Boolean).join(" · ") || t.snack;
 }
 
 /** "08:00" as people write it: "8:00". */
