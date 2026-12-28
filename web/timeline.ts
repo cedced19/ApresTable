@@ -1,4 +1,4 @@
-import { localDay, localTime } from "../shared/days.ts";
+import { addDays, localDay, localTime } from "../shared/days.ts";
 import { chronological, isEvent, type DayEvent, type Entry } from "../shared/events.ts";
 import { isSkipped, usualSkips } from "../shared/habits.ts";
 import { isSnack, SLOTS, USUAL_TIME, type Meal } from "../shared/meals.ts";
@@ -6,7 +6,7 @@ import { fill, h } from "./dom.ts";
 import {
   activityIcon, activityName, intensityLevel, openMedication, openSport, openStools, openSymptoms, symptomIcon, symptomName,
 } from "./events.ts";
-import { formatDuration, formatNumber, shortTime, t } from "./i18n/index.ts";
+import { capitalize, formatDay, formatDuration, formatNumber, shortTime, t } from "./i18n/index.ts";
 import { icon, type IconName } from "./icons.ts";
 import type { Store } from "./store.ts";
 
@@ -20,18 +20,26 @@ export function showTimeline(container: HTMLElement, store: Store, day: string) 
     .map(({ slot, content }): Meal => ({ day, slot, ...content }));
   const noted: Entry[] = [...meals, ...store.events(day)];
   const now = new Date();
-  const entries = chronological([...noted, ...usualSkips(store.habits, noted, localDay(now), localTime(now))]);
+  const today = localDay(now);
+  const entries = chronological([...noted, ...usualSkips(store.habits, noted, today, localTime(now))]);
   // Left alone when nothing changed: a deletion may be waiting for its second tap.
-  const content = JSON.stringify([day, entries, store.habits]);
+  const content = JSON.stringify([day, today, entries, store.habits]);
   if (shown.get(container) === content) return;
   shown.set(container, content);
   fill(
     container,
-    h("h2", { class: "heading" }, icon("timeline"), t.timeline),
+    h("h2", { class: "heading" }, icon("timeline"), h("span", {}, t.timeline, h("small", {}, dayName(day, today)))),
     entries.length > 0
       ? h("ol", {}, ...entries.map((entry) => (isEvent(entry) ? eventItem(entry, store) : mealItem(entry, isSkipped(store.habits, entry)))))
       : h("p", {}, t.nothingNoted),
   );
+}
+
+function dayName(day: string, today: string): string {
+  if (day === today) return t.today;
+  if (day === addDays(today, -1)) return t.yesterday;
+  const year = day.slice(0, 4) === today.slice(0, 4) ? {} : ({ year: "numeric" } as const);
+  return capitalize(formatDay(day, { weekday: "long", day: "numeric", month: "long", ...year }));
 }
 
 function item(kind: string, time: string, name: IconName, ...content: (HTMLElement | false)[]) {

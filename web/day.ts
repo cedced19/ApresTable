@@ -14,6 +14,7 @@ import { capitalize, formatDay, formatNumber, lang, shortTime, t } from "./i18n/
 import { icon, type IconName } from "./icons.ts";
 import type { Status, Store } from "./store.ts";
 import { PastFoods, type Suggestion } from "./suggestions.ts";
+import { onSwipe, type Step } from "./swipe.ts";
 import { showTimeline } from "./timeline.ts";
 
 const FEELINGS: Feeling[] = [5, 4, 3, 2, 1]; // green to red
@@ -64,6 +65,7 @@ export class DayScreen {
   );
   #status = h("p", { class: "status", role: "status" });
   #timeline = h("section", { class: "timeline" });
+  #timelineBack = h("div", { class: "timeline-back" }, this.#timeline);
 
   constructor(store: Store, actions: { openExport: () => void; openSettings: () => void }, place = placeNow(store.habits)) {
     this.#store = store;
@@ -76,8 +78,9 @@ export class DayScreen {
         "div", { class: "screen" },
         this.#head, this.#calendar, h("div", { class: "meals" }, this.#record, this.#tabs, this.#snacks), this.#formPlace, this.#status,
       ),
-      h("div", { class: "timeline-back" }, this.#timeline),
+      this.#timelineBack,
     );
+    onSwipe(this.#timelineBack, this.#timeline, (step) => step === -1 || this.place.day < localDay(new Date()), (step) => this.#swipe(step));
     store.onChange = () => this.#refresh();
     this.goTo(place);
   }
@@ -86,6 +89,7 @@ export class DayScreen {
   goTo(place: Place, time: string | null = null) {
     this.place = place;
     this.#month = null;
+    this.#timelineBack.style.minHeight = "";
     if (this.#store.status === "saved") this.#store.status = "idle"; // it was about another meal
     if (!isSnack(place.slot)) this.#lastMeal = place.slot;
     this.#form = this.#newForm(place, time);
@@ -93,6 +97,16 @@ export class DayScreen {
     this.#refresh();
     void this.#load(monthOf(place.day));
     void this.#getCommonFoods();
+  }
+
+  /** The timeline stays under the finger, although what is above it does not have the same height every day. */
+  #swipe(step: Step) {
+    const top = Math.max(0, this.#timelineBack.getBoundingClientRect().top);
+    this.goTo({ day: addDays(this.place.day, step), slot: this.#lastMeal });
+    this.#timelineBack.style.minHeight = `${innerHeight - top}px`; // else a short day could not stay there
+    const stay = () => scrollBy({ top: this.#timelineBack.getBoundingClientRect().top - top, behavior: "instant" });
+    stay();
+    requestAnimationFrame(stay); // the text fields have just taken the height of their text
   }
 
   async #getCommonFoods() {

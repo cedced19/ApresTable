@@ -52,7 +52,8 @@ There is one main screen. It opens on today, with the nearest meal already selec
 │                                        │
 │              ✓ Enregistré              │
 │▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│
-│▓ Chronologie du jour                  ▓│  dark background
+│▓ Chronologie du jour                  ▓│  dark background, swipe for another day
+│▓ Aujourd'hui                          ▓│
 │▓  8:30 ● Petit-déj : café, tartines   ▓│
 │▓ 14:10 ● Ballonnements 4/10 · Moyen 🗑 ▓│
 │▓ 15:05 ● Selles : saucisse lisse    🗑 ▓│
@@ -115,6 +116,8 @@ In the timeline, tapping one of them opens it again to change anything, time inc
 ### Timeline of the day
 
 At the very end of the page, on a dark background: everything noted on the selected day, in the order it happened. A meal without a time is placed at its usual one and shown as "vers 12:00". A skipped meal is shown as "Repas sauté", with "comme d'habitude" if it comes from the settings. A dinner after midnight ends the evening, and a snack without a time comes last.
+
+Swiping it to the right slides to the previous day, to the left to the next one, up to today. Its title gives the day, as the top of the page may be out of sight, and it stays at the same place on the screen.
 
 ### Behaviour
 
@@ -213,6 +216,7 @@ web/
   app.ts                startup and navigation
   login.ts  day.ts  calendar.ts  settings.ts
   events.ts  timeline.ts
+  swipe.ts              slides from one day to another
   suggestions.ts        what to suggest while a meal is written
   common-foods.ts       the list of common foods on this device
   reminders.ts          permission and address of this device
