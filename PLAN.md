@@ -128,6 +128,7 @@ Swiping it to the right slides to the previous day, to the left to the next one,
 - **No save button.** Changes save on their own and "Enregistré" appears. Opening a meal without changing anything saves nothing.
 - **Forgotten meals are fine.** No field is required, there are no warnings, and reminders are off until the user turns them on. Any past day can be filled in later. Future days are disabled.
 - **Clearing a meal** back to its starting values removes it.
+- **Suggestion to install.** On a phone, when the app is open in a browser, a card on the login screen and under the calendar suggests installing it. Android browsers say whether it can be installed and is not yet: the card then has a button. An iPhone has no such button, so the card explains the two steps. Closing it hides it for 30 days on that device.
 - **Calendar dots.** Up to three per day, one per meal, in the colour of the face. Grey means filled in without a face, and no dot means not filled in.
 
 ### Other screens
@@ -217,6 +218,7 @@ web/
   login.ts  day.ts  calendar.ts  settings.ts
   events.ts  timeline.ts
   swipe.ts              slides from one day to another
+  install.ts            suggests installing the app on phones
   suggestions.ts        what to suggest while a meal is written
   common-foods.ts       the list of common foods on this device
   reminders.ts          permission and address of this device

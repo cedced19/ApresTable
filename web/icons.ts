@@ -43,6 +43,7 @@ import plus from "./icons/plus.svg";
 import reload from "./icons/reload.svg";
 import savedOnPhone from "./icons/saved-on-phone.svg";
 import settings from "./icons/settings.svg";
+import shareIPhone from "./icons/share-iphone.svg";
 import sickness from "./icons/sickness.svg";
 import skipped from "./icons/skipped.svg";
 import sleep from "./icons/sleep.svg";
@@ -76,7 +77,7 @@ import trash from "./icons/trash.svg";
 const SOURCES = {
   bell, breakfast, calendar, check, chevronDown, chevronLeft, chevronRight, clock, close, dinner, edit, export: exportIcon, exportCsv,
   exportJson, exportMarkdown, face1, face2, face3, face4, face5, feeling, food, language, lock, logout, lunch, mail,
-  medication, minus, people, suggestions, plus, reload, savedOnPhone, settings, sickness, skipped, sleep, snack, sport, stool,
+  medication, minus, people, suggestions, plus, reload, savedOnPhone, settings, shareIPhone, sickness, skipped, sleep, snack, sport, stool,
   symptoms, timeline, trash,
   // One per activity, symptom and stool type, named after the value they stand for.
   "activity-cycling": activityCycling,

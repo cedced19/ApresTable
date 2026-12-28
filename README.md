@@ -42,7 +42,7 @@ ApresTable separates **capture** from **analysis**: a frictionless, open-source 
 
 ### Use it as an app
 1. Open the address of your ApresTable server in your mobile browser (Safari on iOS / Chrome on Android).
-2. Tap **Share → Add to Home Screen** (iOS) or **Install App** (Android).
+2. Tap **Share → Add to Home Screen** (iOS) or **Install App** (Android). On a phone, the app suggests it itself until it is installed.
 3. Launch **ApresTable** from your home screen, online or offline. Meals noted offline are sent once the connection is back.
 
 Installing, offline use and reminders need HTTPS, except on `localhost`.

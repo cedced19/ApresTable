@@ -12,6 +12,7 @@ import { fill, h } from "./dom.ts";
 import { openMedication, openSport, openStools, openSymptoms } from "./events.ts";
 import { capitalize, formatDay, formatNumber, lang, shortTime, t } from "./i18n/index.ts";
 import { icon, type IconName } from "./icons.ts";
+import { installCard } from "./install.ts";
 import type { Status, Store } from "./store.ts";
 import { PastFoods, type Suggestion } from "./suggestions.ts";
 import { onSwipe, type Step } from "./swipe.ts";
@@ -76,7 +77,8 @@ export class DayScreen {
       "main", { class: "page" },
       h(
         "div", { class: "screen" },
-        this.#head, this.#calendar, h("div", { class: "meals" }, this.#record, this.#tabs, this.#snacks), this.#formPlace, this.#status,
+        this.#head, this.#calendar, installCard(),
+        h("div", { class: "meals" }, this.#record, this.#tabs, this.#snacks), this.#formPlace, this.#status,
       ),
       this.#timelineBack,
     );

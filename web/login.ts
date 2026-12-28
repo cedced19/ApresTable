@@ -3,6 +3,7 @@ import { ApiError, requestCode, verifyCode } from "./api.ts";
 import { h } from "./dom.ts";
 import { lang, t } from "./i18n/index.ts";
 import { icon } from "./icons.ts";
+import { installCard } from "./install.ts";
 
 const RESEND_DELAY = 60; // seconds, the server's own limit
 
@@ -123,5 +124,6 @@ export function loginScreen(notice: string, onLogin: (token: string, user: User)
     { class: "login" },
     h("div", { class: "card" }, h("img", { src: "/favicon.svg", alt: "", width: 72, height: 72 }), h("h1", {}, "ApresTable"),
       h("h2", {}, t.loginTitle), emailForm, codeForm, status),
+    installCard(),
   );
 }

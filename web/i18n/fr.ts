@@ -120,6 +120,14 @@ export const fr = {
   savedHere: "Enregistré sur cet appareil",
   notSaved: "Refusé par le serveur",
 
+  // installation
+  installTitle: "Installez l'application",
+  installWhy: "Pour l'ouvrir en un geste, même sans réseau.",
+  install: "Installer",
+  /** Around the icon of the Share button. */
+  installIPhone: ["Touchez ", " Partager (parfois dans le menu •••), puis « Sur l'écran d'accueil »."],
+  installMenu: "Ouvrez le menu du navigateur, puis « Installer » ou « Ajouter à l'écran d'accueil ».",
+
   // export
   export: "Exporter",
   period: "Période",

@@ -117,6 +117,13 @@ export const en: Messages = {
   savedHere: "Saved on this device",
   notSaved: "Refused by the server",
 
+  // installation
+  installTitle: "Install the app",
+  installWhy: "To open it in one tap, even without a network.",
+  install: "Install",
+  installIPhone: ["Tap ", " Share (sometimes in the ••• menu), then “Add to Home Screen”."],
+  installMenu: "Open the browser menu, then “Install” or “Add to Home screen”.",
+
   // export
   export: "Export",
   period: "Period",
