@@ -1,10 +1,12 @@
 import type { Lang, User } from "../shared/api.ts";
-import { localDay } from "../shared/days.ts";
+import { isDay, localDay } from "../shared/days.ts";
 import { DEFAULT_HABITS, type Habits } from "../shared/habits.ts";
+import { SLOTS } from "../shared/meals.ts";
 import { ApiError, getUser, hasToken, saveProfile, setToken, Unreachable, whenUnauthorized } from "./api.ts";
 import { DayScreen, placeNow, type Place } from "./day.ts";
 import { guessLang, lang, t, useLang } from "./i18n/index.ts";
 import { loginScreen } from "./login.ts";
+import { keepReminders, turnOffReminders } from "./reminders.ts";
 import { openExport, openSettings } from "./settings.ts";
 import { Store } from "./store.ts";
 
@@ -46,18 +48,20 @@ function showLogin(notice = "") {
 }
 
 function logOut() {
+  void turnOffReminders();
   store?.erase();
   showLogin();
 }
 
 // --- main screen ---
 
-function openApp(next: User) {
+function openApp(next: User, place?: Place) {
   rememberUser(next);
   useLang(next.lang);
   store = new Store(next.email, next.habits);
-  showDay();
+  showDay(place);
   void store.flush();
+  void keepReminders(next.email);
 }
 
 function showDay(place?: Place) {
@@ -130,6 +134,7 @@ function synchronize() {
   if (!store) return;
   void store.flush();
   void refreshUser();
+  void keepReminders(user!.email);
   screen?.reload();
 }
 
@@ -155,8 +160,23 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("online", synchronize);
 
+/** The meal of a notification, if it is one that can be opened. */
+function toPlace(day: unknown, slot: unknown): Place | undefined {
+  const meal = SLOTS.find((each) => each === slot);
+  return isDay(day) && day <= localDay(new Date()) && meal ? { day, slot: meal } : undefined;
+}
+
 function registerServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
+  // A notification was tapped while the app was open.
+  navigator.serviceWorker.addEventListener("message", ({ data }) => {
+    const place = toPlace(data?.day, data?.slot);
+    if (!place || !screen) return;
+    hiddenAt = Date.now(); // this is where to come back to, even after a long time away
+    shownDay = localDay(new Date());
+    document.querySelectorAll("dialog").forEach((panel) => panel.remove());
+    screen.goTo(place);
+  });
   // When a new version takes over, reload once to run its files. Not on the
   // first visit, and not in the middle of a sentence.
   const hadController = navigator.serviceWorker.controller !== null;
@@ -177,9 +197,12 @@ function start() {
     if (user) showLogin(t.loggedOut);
   });
   const saved = localStorage.getItem(USER_KEY);
+  // The app was opened by a notification.
+  const asked = new URLSearchParams(location.search);
+  if (location.search) history.replaceState(null, "", "/");
   if (hasToken() && saved) {
     // Open at once with what is on the device, then check the session.
-    openApp({ habits: DEFAULT_HABITS, ...JSON.parse(saved) }); // an older version did not save habits
+    openApp({ habits: DEFAULT_HABITS, ...JSON.parse(saved) }, toPlace(asked.get("day"), asked.get("meal"))); // an older version did not save habits
     void refreshUser();
   } else {
     useLang(guessLang());

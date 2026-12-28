@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { Auth } from "../server/auth.ts";
 import { Database } from "../server/db.ts";
+import { Push } from "../server/push.ts";
 import { createApp } from "../server/routes.ts";
 import { DEFAULT_HABITS } from "../shared/habits.ts";
 
@@ -15,6 +16,12 @@ const folder = mkdtempSync(join(tmpdir(), "aprestable-"));
 const db = new Database(":memory:");
 const codes = new Map<string, { code: string; lang: string }>();
 const clock = { now: Date.now() };
+const pushed: string[] = [];
+let pushStatus = 201;
+const push = new Push(db.pushKey(), async (url) => {
+  pushed.push(String(url));
+  return new Response("", { status: pushStatus });
+});
 let base = "";
 
 writeFileSync(join(folder, "index.html"), "<!doctype html><title>ApresTable</title>");
@@ -27,7 +34,7 @@ const auth = new Auth({
   mailer: async (to, code, lang) => void codes.set(to, { code, lang }),
   now: () => clock.now,
 });
-const server = createServer(createApp({ db, auth, admins: [ADMIN], otpTtlMinutes: 5, dist: folder }));
+const server = createServer(createApp({ db, auth, push, admins: [ADMIN], otpTtlMinutes: 5, dist: folder }));
 
 before(async () => {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -96,6 +103,7 @@ test("asking for a code says nothing about who is allowed", async () => {
 test("every private route needs a valid token, sent in the header", async () => {
   const routes = [
     ["GET", "/api/auth/me"], ["PATCH", "/api/me"], ["GET", "/api/meals?from=2026-12-01&to=2026-12-31"],
+    ["GET", "/api/reminders"], ["PUT", "/api/reminders"], ["DELETE", "/api/reminders"],
     ["PATCH", "/api/meals/2026-12-28/lunch"], ["GET", "/api/export?format=json&today=2026-12-28"],
     ["GET", "/api/allowed-emails"], ["POST", "/api/allowed-emails"], ["DELETE", "/api/allowed-emails/a@example.com"],
   ] as const;
@@ -213,4 +221,32 @@ test("files are served with safety headers and nothing else is reachable", async
   for (const path of ["/config.json", "/../config.json", "/..%2fconfig.json", "/data/aprestable.db", "/server/main.ts"]) {
     assert.equal((await fetch(base + path)).status, 404, path);
   }
+});
+
+test("a device can be registered for reminders, and removed", async (context) => {
+  context.mock.method(console, "error", () => {});
+  const token = await logIn(ADMIN, "fr");
+  const { key } = (await call("GET", "/api/reminders", token)).data;
+  assert.equal(key, push.publicKey);
+  const device = {
+    endpoint: "https://fcm.googleapis.com/fcm/send/abc", auth: "BTBZMqHH6r4Tts7J_aSIgg", time_zone: "Europe/Paris",
+    p256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+  };
+  const save = (changes: object) => call("PUT", "/api/reminders", token, { ...device, ...changes });
+  assert.equal((await save({ confirm: true })).status, 200);
+  assert.deepEqual(pushed, [device.endpoint], "a first notification proves that it works");
+  assert.equal((await save({ confirm: false })).status, 200);
+  assert.equal(pushed.length, 1);
+  assert.deepEqual(db.devices().map(({ endpoint, user }) => [endpoint, user.email]), [[device.endpoint, ADMIN]]);
+
+  pushStatus = 403;
+  const other = "https://fcm.googleapis.com/fcm/send/other";
+  assert.equal((await save({ endpoint: other, confirm: true })).data.error, "push_failed");
+  assert.equal((await save({ endpoint: "https://localhost/x", confirm: true })).data.error, "push_failed");
+  assert.equal((await save({ time_zone: "Nowhere" })).status, 400);
+  assert.equal(db.devices().length, 1);
+  assert.equal(pushed.length, 2, "nothing is ever sent to an unknown service");
+
+  assert.equal((await call("DELETE", "/api/reminders", token, { endpoint: device.endpoint })).status, 200);
+  assert.deepEqual(db.devices(), []);
 });

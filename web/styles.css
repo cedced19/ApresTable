@@ -290,6 +290,7 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
 .choice span { font-size: 13px; color: var(--muted); }
 .choice:disabled { opacity: 0.5; }
 .choice[aria-pressed="true"] { border-color: var(--main); background: var(--main); color: var(--white); }
+.choice[aria-pressed="true"] :is(.icon, span) { color: inherit; }
 .choice.danger { border-color: var(--feeling-1); color: var(--feeling-1); }
 .people { display: grid; margin: 0; padding: 0; list-style: none; }
 .people li { display: flex; align-items: center; gap: 8px; min-height: 46px; border-bottom: 1px solid var(--soft); overflow-wrap: anywhere; }
@@ -305,6 +306,10 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
 .habit.titles { min-height: 0; font-size: 13px; line-height: 1.2; text-align: center; color: var(--muted); }
 .habit .time-field.set input { width: 96px; padding: 0 6px; }
 .habit-skip { display: grid; place-items: center; min-height: 44px; }
+
+/* --- reminders --- */
+
+.reminders .choice { padding: 10px 4px; }
 
 /* --- symptoms and stools --- */
 

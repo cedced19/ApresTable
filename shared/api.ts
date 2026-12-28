@@ -1,6 +1,7 @@
 // What the server and the app say to each other.
 
 import type { Habits } from "./habits.ts";
+import type { MealSlot } from "./meals.ts";
 
 export const LANGS = ["fr", "en"] as const;
 export type Lang = (typeof LANGS)[number];
@@ -28,6 +29,7 @@ export type ErrorCode =
   | "forbidden"
   | "is_admin"
   | "not_found"
+  | "push_failed"
   | "too_large"
   | "server_error";
 
@@ -36,6 +38,27 @@ export interface User {
   lang: Lang;
   habits: Habits;
   admin: boolean;
+}
+
+/** A browser that wants reminders. The keys are in base64url. */
+export interface PushDevice {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  /** Such as "Europe/Paris". */
+  time_zone: string;
+  /** Sends a first notification, and fails if it cannot be delivered. */
+  confirm: boolean;
+}
+
+/** What the service worker shows. `day` and `slot` are the meal to open. */
+export interface Notice {
+  title: string;
+  body: string;
+  /** A notification replaces the previous one with the same tag. */
+  tag: string;
+  day?: string;
+  slot?: MealSlot;
 }
 
 export interface AllowedEmails {

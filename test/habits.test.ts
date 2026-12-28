@@ -54,10 +54,12 @@ test("times are moved around the clock", () => {
 test("habits sent by a client are checked", () => {
   const good = withSkips("lunch", ["2026-12-01", "2026-12-10"], ["2026-12-20", null]);
   assert.deepEqual(parseHabits(good), good);
+  const quiet = { ...good, dinner: { ...good.dinner, remind: false } };
+  assert.deepEqual(parseHabits(quiet), quiet);
   const { lunch: _, ...missing } = good;
   for (const wrong of [
     null, [], "x", missing, { ...good, brunch: good.lunch }, { ...good, lunch: null }, { ...good, lunch: { time: "25:00", skipped: [] } },
-    { ...good, lunch: { time: "12:00" } }, { ...good, lunch: { time: "12:00", skipped: [], more: 1 } }, { ...good, lunch: { time: "12:00", skipped: [["2026-02-30", null]] } },
+    { ...good, lunch: { time: "12:00" } }, { ...good, lunch: { ...good.lunch, remind: 1 } }, { ...good, lunch: { time: "12:00", skipped: [], more: 1 } }, { ...good, lunch: { time: "12:00", skipped: [["2026-02-30", null]] } },
     { ...good, lunch: { time: "12:00", skipped: [["2026-12-01"]] } }, { ...good, lunch: { time: "12:00", skipped: Array(201).fill(["2026-12-01", null]) } },
   ]) assert.equal(parseHabits(wrong), null, JSON.stringify(wrong)?.slice(0, 80));
 });

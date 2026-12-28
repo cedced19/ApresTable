@@ -13,6 +13,11 @@ export const MAX_TEXT = 4000;
 export const MAX_SLEEP = 24;
 export const SLEEP_STEP = 0.5;
 
+/** A dinner after midnight belongs to the day the evening started. */
+export function isAfterMidnight(slot: Slot, time: string): boolean {
+  return slot === "dinner" && time < "05:00";
+}
+
 /** When each meal is assumed to take place, unless the user has set something else. */
 export const USUAL_TIME: Record<MealSlot, string> = { breakfast: "08:00", lunch: "12:00", dinner: "19:00" };
 

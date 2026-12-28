@@ -65,6 +65,19 @@ test("each account has its own habits", () => {
   assert.deepEqual(db.findUser("bob@example.com")?.habits, DEFAULT_HABITS);
 });
 
+test("a browser belongs to the last account that turned reminders on, with the key kept", () => {
+  const { db, ana, bob } = withUsers();
+  const phone = { endpoint: "https://fcm.googleapis.com/a", p256dh: "p", auth: "a", site: "", time_zone: "Europe/Paris", reminded_at: "2026-12-28 09:00" };
+  db.saveDevice(ana.id, phone);
+  db.saveDevice(ana.id, { ...phone, endpoint: "https://fcm.googleapis.com/b" });
+  db.saveDevice(bob.id, { ...phone, time_zone: "America/New_York" });
+  assert.deepEqual(db.devices().map(({ user, time_zone }) => [user.email, time_zone]).sort(), [["ana@example.com", "Europe/Paris"], ["bob@example.com", "America/New_York"]]);
+  assert.deepEqual(db.devices()[0]!.user.habits, DEFAULT_HABITS);
+  db.removeDevice(phone.endpoint);
+  assert.equal(db.devices().length, 1);
+  assert.equal(db.pushKey(), db.pushKey());
+});
+
 test("a time filled in by the app is remembered as such, and is not an answer", () => {
   const { db, ana } = withUsers();
   const save = (patch: object) => db.saveMeal(ana.id, "2026-12-28", "snack-a", patch);

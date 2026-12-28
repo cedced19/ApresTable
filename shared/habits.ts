@@ -10,6 +10,8 @@ export interface Habit {
   time: string;
   /** When the meal is usually skipped: first day, and first day it no longer is, or null if it still is. */
   skipped: [from: string, until: string | null][];
+  /** Only there if the user has chosen: without it, there is a reminder on the devices where they are on. */
+  remind?: boolean;
 }
 export type Habits = Record<MealSlot, Habit>;
 
@@ -27,7 +29,8 @@ export function parseHabits(value: unknown): Habits | null {
   const valid = SLOTS.every((slot) => {
     const habit = (value as Partial<Habits>)[slot];
     return (
-      typeof habit === "object" && habit !== null && Object.keys(habit).length === 2 && isTime(habit.time) &&
+      typeof habit === "object" && habit !== null && Object.keys(habit).every((key) => ["time", "skipped", "remind"].includes(key)) &&
+      isTime(habit.time) && (habit.remind === undefined || typeof habit.remind === "boolean") &&
       Array.isArray(habit.skipped) && habit.skipped.length <= MAX_PERIODS &&
       habit.skipped.every((period) =>
         Array.isArray(period) && period.length === 2 && isDay(period[0]) && (period[1] === null || isDay(period[1])))

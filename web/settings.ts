@@ -4,9 +4,10 @@ import { isUsuallySkipped, setUsuallySkipped, type Habit, type Habits } from "..
 import { SLOTS, type MealSlot } from "../shared/meals.ts";
 import { allow, disallow, getAllowed, getExport } from "./api.ts";
 import { fill, h, openPanel } from "./dom.ts";
-import { lang, t } from "./i18n/index.ts";
+import { lang, shortTime, t } from "./i18n/index.ts";
 import { icon, type IconName } from "./icons.ts";
 import { errorText } from "./login.ts";
+import { reminderState, turnOffReminders, turnOnReminders } from "./reminders.ts";
 import type { Store } from "./store.ts";
 
 const LANG_NAMES: Record<Lang, string> = { fr: "Français", en: "English" };
@@ -108,10 +109,16 @@ export function openSettings({ user, store, onLang, onHabits, onLogOut }: Settin
     onLogOut();
   };
 
+  const reminders = remindersSection(user.email, store, onHabits);
+
   const panel = openPanel(
     t.settings, t.close, icon("close"),
     h("p", { class: "account" }, user.email),
-    habitsSection(store.habits, onHabits),
+    habitsSection(store, (habits) => {
+      onHabits(habits);
+      reminders.update();
+    }),
+    reminders.element,
     h("h3", { class: "heading" }, icon("language"), t.language),
     languages,
     user.admin && peopleSection(),
@@ -126,29 +133,27 @@ function action(name: IconName, label: string, onclick: () => void) {
 }
 
 /** One line per meal: its usual time, and whether it is usually skipped. */
-function habitsSection(habits: Habits, onHabits: (habits: Habits) => void): HTMLElement {
+function habitsSection(store: Store, onHabits: (habits: Habits) => void): HTMLElement {
   const today = localDay(new Date());
-  const change = (slot: MealSlot, habit: Habit) => {
-    habits = { ...habits, [slot]: habit };
-    onHabits(habits);
-  };
+  const change = (slot: MealSlot, habit: Habit) => onHabits({ ...store.habits, [slot]: habit });
 
   const rows = SLOTS.map((slot) => {
     const time = h("input", {
-      type: "time", value: habits[slot].time, required: true, "aria-label": t.usualTimeOf(t.slots[slot]),
+      type: "time", value: store.habits[slot].time, required: true, "aria-label": t.usualTimeOf(t.slots[slot]),
       oninput: () => {
-        if (time.value) change(slot, { ...habits[slot], time: time.value });
+        if (time.value) change(slot, { ...store.habits[slot], time: time.value });
       },
       onblur: () => {
-        time.value = habits[slot].time; // there is always one
+        time.value = store.habits[slot].time; // there is always one
       },
     });
     const skip = h("button", {
       type: "button", role: "switch", class: "habit-skip", "aria-label": t.usuallySkip(t.slots[slot]),
-      "aria-checked": String(isUsuallySkipped(habits[slot], today)),
+      "aria-checked": String(isUsuallySkipped(store.habits[slot], today)),
       onclick: () => {
-        change(slot, setUsuallySkipped(habits[slot], !isUsuallySkipped(habits[slot], today), today));
-        skip.setAttribute("aria-checked", String(isUsuallySkipped(habits[slot], today)));
+        const habit = store.habits[slot];
+        change(slot, setUsuallySkipped(habit, !isUsuallySkipped(habit, today), today));
+        skip.setAttribute("aria-checked", String(isUsuallySkipped(store.habits[slot], today)));
       },
     }, h("span", { class: "switch" }));
     return h("div", { class: "habit" }, icon(slot), h("strong", {}, t.slots[slot]), h("span", { class: "time-field set" }, time), skip);
@@ -162,6 +167,65 @@ function habitsSection(habits: Habits, onHabits: (habits: Habits) => void): HTML
       h("div", { class: "habit titles", "aria-hidden": "true" }, h("span"), h("span"), h("span", {}, t.usualTime), h("span", {}, t.usuallySkipped)),
       ...rows),
   );
+}
+
+/** Whether this device gets reminders, and for which meals. The choice of meals is the same on every device. */
+function remindersSection(email: string, store: Store, onHabits: (habits: Habits) => void) {
+  const { element: status, say } = statusLine();
+  const problems = { blocked: t.remindersBlocked, "needs-install": t.remindersNeedInstall, unsupported: t.remindersUnsupported, on: "", off: "" };
+  const toggle = h(
+    "button", { type: "button", role: "switch", class: "row", onclick: () => void flip() },
+    h("span", { class: "grow" }, t.remindersHere), h("span", { class: "switch" }),
+  );
+  const meals = h("div", { class: "choices", role: "group", "aria-label": t.reminders });
+
+  function update() {
+    const today = localDay(new Date());
+    const state = reminderState(email);
+    toggle.setAttribute("aria-checked", String(state === "on"));
+    toggle.hidden = state === "needs-install" || state === "unsupported";
+    meals.hidden = state !== "on";
+    fill(meals, ...SLOTS.map((slot) => {
+      const habit = store.habits[slot];
+      const skipped = isUsuallySkipped(habit, today);
+      const remind = !skipped && habit.remind !== false;
+      return h(
+        "button",
+        {
+          type: "button", class: "choice", "data-key": slot, "aria-pressed": String(remind), disabled: skipped,
+          onclick: () => {
+            onHabits({ ...store.habits, [slot]: { ...habit, remind: !remind } });
+            update();
+          },
+        },
+        icon(slot), h("strong", {}, t.slots[slot]), h("span", {}, skipped ? t.skipped : shortTime(habit.time)),
+      );
+    }));
+    if (problems[state]) say(problems[state]);
+  }
+
+  async function flip() {
+    const wasOn = reminderState(email) === "on";
+    toggle.disabled = true;
+    say(wasOn ? "" : t.remindersStarting);
+    try {
+      if (wasOn) await turnOffReminders();
+      else say((await turnOnReminders(email)) ? "" : t.remindersRefused);
+    } catch (error) {
+      say(errorText(error), true);
+    }
+    toggle.disabled = false;
+    update();
+  }
+
+  update();
+  const element = h(
+    "section", { class: "reminders" },
+    h("h3", { class: "heading" }, icon("bell"), t.reminders),
+    h("p", {}, t.remindersIntro),
+    toggle, meals, status,
+  );
+  return { element, update };
 }
 
 /** Only shown to administrators. The server checks it as well. */

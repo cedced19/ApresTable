@@ -13,6 +13,8 @@ import { isSlot, parsePatch } from "../shared/meals.ts";
 import { AuthError, type Auth } from "./auth.ts";
 import type { Database, UserRow } from "./db.ts";
 import { EXPORT_TYPES, exportDiary } from "./export.ts";
+import { isSubscription, type Push } from "./push.ts";
+import { clockIn, confirm, isTimeZone } from "./reminders.ts";
 
 const MAX_BODY = 64 * 1024;
 const MAX_RANGE_DAYS = 400;
@@ -24,6 +26,7 @@ const STATUS: Record<ErrorCode, number> = {
   code_expired: 400,
   too_many_attempts: 400,
   is_admin: 400,
+  push_failed: 400,
   unauthorized: 401,
   forbidden: 403,
   not_found: 404,
@@ -52,6 +55,7 @@ const SECURITY_HEADERS = {
 export interface AppOptions {
   db: Database;
   auth: Auth;
+  push: Push;
   admins: string[];
   otpTtlMinutes: number;
   /** Folder of the built frontend. */
@@ -67,7 +71,7 @@ class HttpError extends Error {
 }
 
 export function createApp(options: AppOptions) {
-  const { db, auth, admins } = options;
+  const { db, auth, push, admins } = options;
   const files = loadFiles(options.dist);
   const isAdmin = (email: string) => admins.includes(email);
   const describe = ({ email, lang, habits }: UserRow): User => ({ email, lang, habits, admin: isAdmin(email) });
@@ -169,6 +173,29 @@ export function createApp(options: AppOptions) {
           "Cache-Control": "no-store",
         });
         return res.end(body);
+      }
+
+      case "GET reminders":
+        authorize(req);
+        return send(res, { key: push.publicKey });
+      case "PUT reminders": {
+        const user = authorize(req);
+        const { endpoint, p256dh, auth: secret, time_zone, confirm: first } = await readJson(req);
+        const keys = { endpoint, p256dh, auth: secret };
+        if (!isTimeZone(time_zone)) throw new HttpError("bad_request");
+        if (!isSubscription(keys)) throw new HttpError("push_failed");
+        const device = { ...keys, site: req.headers.origin ?? "" };
+        if (first === true && !(await confirm(push, device, user.lang))) throw new HttpError("push_failed");
+        const { day, time } = clockIn(time_zone, new Date());
+        db.saveDevice(user.id, { ...device, time_zone, reminded_at: `${day} ${time}` });
+        return send(res, {});
+      }
+      case "DELETE reminders": {
+        authorize(req);
+        const { endpoint } = await readJson(req);
+        if (typeof endpoint !== "string") throw new HttpError("bad_request");
+        db.removeDevice(endpoint);
+        return send(res, {});
       }
 
       case "GET allowed-emails":

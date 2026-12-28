@@ -7,7 +7,8 @@
 // Meals typed offline are not handled here but in store.ts: /api/ is never
 // intercepted.
 
-export {};
+import type { Notice } from "../shared/api.ts";
+
 declare const self: ServiceWorkerGlobalScope;
 declare const VERSION: string;
 declare const SHELL: string[];
@@ -44,6 +45,25 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
   event.respondWith(request.mode === "navigate" ? page(request) : asset(request));
 });
+
+self.addEventListener("push", (event) => {
+  const { title, body, tag, day, slot }: Notice = event.data!.json();
+  const options = { body, tag, renotify: true, icon: "/pwa-192.png", badge: "/badge.png", data: { day, slot } };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(openMeal(event.notification.data));
+});
+
+/** In the app if it is open somewhere, otherwise by opening it. */
+async function openMeal({ day, slot }: Pick<Notice, "day" | "slot">) {
+  const [page] = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  if (!page) return void (await self.clients.openWindow(day ? `/?day=${day}&meal=${slot}` : "/"));
+  page.postMessage({ day, slot });
+  await page.focus();
+}
 
 /** Pages: from the network, or the saved one if the server does not answer. */
 async function page(request: Request): Promise<Response> {

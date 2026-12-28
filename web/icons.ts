@@ -1,6 +1,7 @@
 // The build puts the content of each SVG file here, so that icons take the
 // colour of the text around them. To change an icon, edit its file.
 
+import bell from "./icons/bell.svg";
 import breakfast from "./icons/breakfast.svg";
 import calendar from "./icons/calendar.svg";
 import check from "./icons/check.svg";
@@ -61,7 +62,7 @@ import timeline from "./icons/timeline.svg";
 import trash from "./icons/trash.svg";
 
 const SOURCES = {
-  breakfast, calendar, check, chevronDown, chevronLeft, chevronRight, clock, close, dinner, edit, export: exportIcon, exportCsv,
+  bell, breakfast, calendar, check, chevronDown, chevronLeft, chevronRight, clock, close, dinner, edit, export: exportIcon, exportCsv,
   exportJson, exportMarkdown, face1, face2, face3, face4, face5, feeling, food, language, lock, logout, lunch, mail,
   minus, people, plus, reload, savedOnPhone, settings, sickness, skipped, sleep, snack, stool,
   symptoms, timeline, trash,

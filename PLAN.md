@@ -2,7 +2,7 @@
 
 A small installable web app to note, at each meal, what you eat and how you have felt since the last one. One account per person, French and English, data in SQLite, export ready for an LLM.
 
-Status: phases 1 to 7 are built. Phase 8 is waiting for the server. See section 11.
+Status: phases 1 to 7 are built. Phase 8 is waiting for the server. See section 12.
 
 ## 1. Decisions
 
@@ -102,7 +102,7 @@ At the very end of the page, on a dark background: everything noted on the selec
 - **Meals usually skipped.** The box is already ticked. Nothing is stored for it, but as soon as something else is noted that day, the meal counts as skipped in the timeline and in the exports (today, only once its usual hour has passed). A day without any entry stays empty: the app was probably not used. Turning the habit on or off applies from today; past days keep what was usual then.
 - **Coming back to the app.** A phone can keep an installed app in memory for days. If the date has changed, or after 30 minutes in the background, it returns to today and the nearest meal.
 - **No save button.** Changes save on their own and "Enregistré" appears. Opening a meal without changing anything saves nothing.
-- **Forgotten meals are fine.** No field is required and there are no reminders or warnings. Any past day can be filled in later. Future days are disabled.
+- **Forgotten meals are fine.** No field is required, there are no warnings, and reminders are off until the user turns them on. Any past day can be filled in later. Future days are disabled.
 - **Clearing a meal** back to its starting values removes it.
 - **Calendar dots.** Up to three per day, one per meal, in the colour of the face. Grey means filled in without a face, and no dot means not filled in.
 
@@ -111,6 +111,7 @@ At the very end of the page, on a dark background: everything noted on the selec
 - **Login:** email, then the 6-digit code.
 - **Export:** a small panel with three choices, Markdown (for an LLM), CSV and JSON.
 - **Settings, "Mes habitudes":** for each meal, its usual hour and a "Sauté d'habitude" switch. See below.
+- **Settings, "Rappels":** a switch for this device and, once on, one button per meal. See [section 10](#10-reminders).
 - **Settings:** language, reload the cache (as in domotic-center), log out.
 - **Settings, for administrators only:** "Personnes autorisées", the list of allowed addresses, with a field to add one and a bin icon to remove one. The two administrators appear in the list but can't be removed there.
 
@@ -175,9 +176,11 @@ server/
   mailer.ts             login email, French and English
   routes.ts             API and static files
   export.ts             Markdown, CSV, JSON
+  push.ts               encrypts and sends notifications
+  reminders.ts          decides when, and what they say
 shared/
   meals.ts              types, starting values, validation
-  habits.ts             usual hours, meals usually skipped, nearest meal
+  habits.ts             usual hours, reminders wanted, meals usually skipped, nearest meal
   events.ts             symptoms and stools, chronological order
   days.ts               days, weeks and months
   api.ts                types shared by the server and the app
@@ -187,6 +190,7 @@ web/
   app.ts                startup and navigation
   login.ts  day.ts  calendar.ts  settings.ts
   events.ts  timeline.ts
+  reminders.ts          permission and address of this device
   store.ts              local copy, pending changes
   api.ts                calls to the server
   dom.ts                small helpers to build the page
@@ -314,6 +318,26 @@ CREATE TABLE events (
 ) STRICT, WITHOUT ROWID;
 ```
 
+Reminders were added in schema version 8:
+
+```sql
+CREATE TABLE devices (
+  endpoint    TEXT PRIMARY KEY,         -- the browser's address at its push service
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  p256dh      TEXT NOT NULL,            -- the browser's keys, to encrypt for it
+  auth        TEXT NOT NULL,
+  site        TEXT NOT NULL,            -- address of the app, given to the push service as a contact
+  time_zone   TEXT NOT NULL,            -- such as 'Europe/Paris'
+  reminded_at TEXT NOT NULL,            -- 'YYYY-MM-DD HH:MM' on the device's clock: nothing earlier is left to send
+  created_at  TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE secrets (
+  name  TEXT PRIMARY KEY,               -- 'push': the key that signs notifications, made at the first start
+  value TEXT NOT NULL
+) STRICT;
+```
+
 - A forgotten meal simply has no row.
 - The phone sends its own date and the server never works out "today", which avoids time zone errors.
 - `PRAGMA user_version` holds the schema version, for later changes.
@@ -333,6 +357,9 @@ Answers keep the domotic-center shape: `{ "ok": true, … }` or `{ "ok": false, 
 | `PATCH /api/meals/:day/:slot` | Saves the fields that changed, or removes the meal if everything is back to its starting value |
 | `PUT /api/events/:id` | Records a symptom or a stool, or corrects it. Its day can't change |
 | `DELETE /api/events/:id` | Deletes it |
+| `GET /api/reminders` | The public key that browsers subscribe with |
+| `PUT /api/reminders` | `{ endpoint, p256dh, auth, time_zone, confirm }`: adds or updates this device. With `confirm`, it is only kept if a first notification goes through |
+| `DELETE /api/reminders` | `{ endpoint }`: removes this device |
 | `GET /api/export?format=md\|csv\|json&today=…&time=…` | All of the user's data, dated with the user's own day and time |
 | `GET /api/allowed-emails` | Administrators: the list |
 | `POST /api/allowed-emails` | Administrators: `{ email }`, adds an address |
@@ -372,7 +399,21 @@ Offline entry is handled by the app rather than the service worker:
 
 Only the fields that changed are sent. If the same field is edited on two devices, the last version to reach the server wins, and the other fields are kept.
 
-## 10. Export
+## 10. Reminders
+
+A notification at the usual hour of a meal, through Web Push. It works with the app closed.
+
+- **Two settings.** The switch belongs to the device, because each browser gives its own permission. The choice of meals and their hours belong to the account, so they are the same everywhere.
+- **When.** The server looks every minute, on the clock of each device. The device gives its time zone, and updates it when the app is opened, so reminders follow a trip or a clock change.
+- **When not.** Nothing is sent if the meal is already noted or usually skipped, or if the person is no longer allowed. After a restart or a failure, a reminder can be up to 10 minutes late, never more. A phone that is off keeps it for an hour.
+- **Tapping it** opens the app on that meal, offline too.
+- **Turning it on** sends a first notification. If it does not go through, the switch stays off and says why. Google can take a few seconds to know a new browser, so it is tried again for 10 seconds.
+- **Logging out** removes the device. A browser that no longer accepts notifications is removed at the next reminder.
+- **Privacy.** Google, Mozilla, Microsoft or Apple deliver the message, but it is encrypted for the browser. They only see that something was sent, and when. The text never says what was eaten.
+- **No new dependency.** The encryption (RFC 8291) and the signature (RFC 8292) use `node:crypto`, and a test checks them against the example of the standard. The server only sends to the four push services it knows.
+- **Limits.** It needs HTTPS, except on `localhost`, and the server needs to reach the internet. On an iPhone, the app has to be on the home screen first.
+
+## 11. Export
 
 The button downloads the whole history. On phones that support it, the share sheet opens instead, so the file can go straight to another app.
 
@@ -393,7 +434,7 @@ Symptoms and stools have their own fields: `symptom`, `intensity`, `stool_type` 
 
 The CSV has no explanation, since extra lines would break it in a spreadsheet.
 
-## 11. Phases
+## 12. Phases
 
 Each phase ends with something that can be checked. Phases 1 to 7 run on `http://localhost:8766`.
 
@@ -423,9 +464,9 @@ Nearest-meal tests cover the edges: 09:59, 10:00, 15:29, 15:30, 23:59 and 00:30.
 - The `git clone` command contains a Markdown link and does not work as written, and its code block is never closed.
 - Replace the `npm install` and `npm start` steps with the Docker ones, and explain the configuration.
 
-## 12. Left out of the first version
+## 13. Left out of the first version
 
-Photos, reminders, charts, built-in AI analysis, data import, dark mode and account deletion from the app.
+Photos, charts, built-in AI analysis, data import, dark mode and account deletion from the app.
 
 The first addition I would make is an automatic daily copy of the database, using the backup function in `node:sqlite`. Copying the file by hand while the server is running can give an incomplete copy.
 

@@ -20,6 +20,7 @@ ApresTable keeps data capture dead simple today, while producing **clean, struct
 - **LLM-Ready Exports:** Export your chronological log in structured formats (`JSON`, `CSV`, or clean `Markdown`) specifically formatted to be pasted or ingested into LLMs for pattern discovery, summaries, and delayed correlation checks (0–72h windows).
 - **Installable PWA:** Works seamlessly on iOS, Android, and desktop. Add it to your home screen for an app-like experience with offline support.
 - **Self-Hosted & Private:** Your health and eating habits belong to you. Data is stored in a SQLite file on your own server, with one private account per person, no ads and no third-party tracking.
+- **Optional Reminders:** A notification at your usual meal times, on the devices you choose, and only if the meal is not noted yet.
 - **French & English:** The language follows your browser at first login, and can be changed in the settings.
 - **Fast Logging:** Designed to take less than 15 seconds per meal.
 - **Model-Agnostic Analysis:** Keep full control over your privacy — analyze your exported journal with a local LLM (Ollama, LM Studio, llama.cpp) or your preferred AI assistant whenever you want.
@@ -43,7 +44,9 @@ ApresTable separates **capture** from **analysis**: a frictionless, open-source 
 2. Tap **Share → Add to Home Screen** (iOS) or **Install App** (Android).
 3. Launch **ApresTable** from your home screen, online or offline. Meals noted offline are sent once the connection is back.
 
-Installing and offline use need HTTPS, except on `localhost`.
+Installing, offline use and reminders need HTTPS, except on `localhost`.
+
+Reminders are turned on in the settings, on each device. On an iPhone, add the app to the home screen first. The server needs to reach the internet to send them; nothing has to be configured.
 
 ### Configuration
 

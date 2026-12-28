@@ -1,4 +1,4 @@
-import type { AllowedEmails, ErrorCode, ExportFormat, Lang, User } from "../shared/api.ts";
+import type { AllowedEmails, ErrorCode, ExportFormat, Lang, PushDevice, User } from "../shared/api.ts";
 import type { DayEvent } from "../shared/events.ts";
 import type { Meal, MealPatch, Slot } from "../shared/meals.ts";
 
@@ -86,6 +86,10 @@ export const patchMeal = async (day: string, slot: Slot, patch: MealPatch) =>
   (await call<{ meal: Meal | null }>("PATCH", `meals/${day}/${slot}`, patch)).meal;
 export const saveEvent = ({ id, ...event }: DayEvent) => call("PUT", `events/${id}`, event);
 export const removeEvent = (id: string) => call("DELETE", `events/${id}`);
+
+export const getPushKey = async () => (await call<{ key: string }>("GET", "reminders")).key;
+export const saveDevice = (device: PushDevice) => call("PUT", "reminders", device);
+export const removeDevice = (endpoint: string) => call<void>("DELETE", "reminders", { endpoint });
 
 export const getAllowed = () => call<AllowedEmails>("GET", "allowed-emails");
 export const allow = (email: string) => call<AllowedEmails>("POST", "allowed-emails", { email });

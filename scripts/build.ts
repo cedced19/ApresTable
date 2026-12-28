@@ -11,8 +11,8 @@ const dist = resolve(import.meta.dirname, "../dist");
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist);
 
-const png = (size: number, name: string, source = "app-icon.svg") =>
-  sharp(join(web, "icons", source), { density: 144 }).resize(size, size).png().toFile(join(dist, name));
+const png = (size: number, name: string, source = "app-icon.svg", density = 144) =>
+  sharp(join(web, "icons", source), { density }).resize(size, size).png().toFile(join(dist, name));
 
 await Promise.all([
   build({
@@ -29,6 +29,8 @@ await Promise.all([
   png(512, "pwa-512.png"),
   png(180, "apple-touch-icon.png"),
   png(32, "favicon-32.png", "favicon.svg"),
+  // Android fills its shape with one colour, next to a notification.
+  png(96, "badge.png", "food.svg", 288),
 ]);
 for (const name of ["index.html", "manifest.webmanifest"]) copyFileSync(join(web, name), join(dist, name));
 copyFileSync(join(web, "icons/favicon.svg"), join(dist, "favicon.svg"));

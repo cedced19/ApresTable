@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { Lang } from "../shared/api.ts";
 import type { DayEvent, StoolType } from "../shared/events.ts";
 import { DEFAULT_HABITS, type Habits } from "../shared/habits.ts";
+import { newPushKey, type Subscription } from "./push.ts";
 import { emptyMeal, isEmpty, type Feeling, type Meal, type MealPatch, type Slot } from "../shared/meals.ts";
 
 export interface UserRow {
@@ -13,6 +14,14 @@ export interface UserRow {
   email: string;
   lang: Lang;
   habits: Habits;
+}
+
+/** A browser that wants reminders. */
+export interface DeviceRow extends Subscription {
+  time_zone: string;
+  /** "YYYY-MM-DD HH:MM" on the clock of the device: nothing earlier is left to remind. */
+  reminded_at: string;
+  user: UserRow;
 }
 
 /** One entry per schema version. Never edit an entry already deployed: add one. */
@@ -99,6 +108,23 @@ const MIGRATIONS = [
   ALTER TABLE meals ADD COLUMN skipped INTEGER CHECK (skipped IN (0,1));
   ALTER TABLE users ADD COLUMN habits TEXT;
   `,
+  // Browsers that want reminders, and the key that signs what is sent to them.
+  `
+  CREATE TABLE devices (
+    endpoint    TEXT PRIMARY KEY,
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    p256dh      TEXT NOT NULL,
+    auth        TEXT NOT NULL,
+    site        TEXT NOT NULL,
+    time_zone   TEXT NOT NULL,
+    reminded_at TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE secrets (
+    name  TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  ) STRICT;
+  `,
 ];
 
 const MEAL_COLUMNS = "day, slot, food, feeling, feeling_note, external_sickness, sleep_hours, skipped, time, time_prefilled";
@@ -133,7 +159,7 @@ export class Database {
 
   findUser(email: string): UserRow | undefined {
     const row = this.#db.prepare("SELECT id, email, lang, habits FROM users WHERE email = ?").get(email);
-    return row && ({ ...row, habits: row.habits === null ? DEFAULT_HABITS : JSON.parse(row.habits as string) } as UserRow);
+    return row && toUser(row);
   }
 
   /** Creates the account at the first login. Later logins keep the saved language. */
@@ -154,6 +180,47 @@ export class Database {
 
   setHabits(userId: number, habits: Habits) {
     this.#db.prepare("UPDATE users SET habits = ? WHERE id = ?").run(JSON.stringify(habits), userId);
+  }
+
+  // --- reminders ---
+
+  /** Made at the first start. It has to stay the same: see newPushKey(). */
+  pushKey(): string {
+    this.#db.prepare("INSERT INTO secrets (name, value) VALUES ('push', ?) ON CONFLICT DO NOTHING").run(newPushKey());
+    return this.#db.prepare("SELECT value FROM secrets WHERE name = 'push'").get()!.value as string;
+  }
+
+  /** A browser belongs to the last account that used it. */
+  saveDevice(userId: number, { endpoint, p256dh, auth, site, time_zone, reminded_at }: Omit<DeviceRow, "user">) {
+    this.#db
+      .prepare(
+        `INSERT INTO devices (endpoint, user_id, p256dh, auth, site, time_zone, reminded_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth,
+           site = excluded.site, time_zone = excluded.time_zone, reminded_at = excluded.reminded_at`,
+      )
+      .run(endpoint, userId, p256dh, auth, site, time_zone, reminded_at, new Date().toISOString());
+  }
+
+  removeDevice(endpoint: string) {
+    this.#db.prepare("DELETE FROM devices WHERE endpoint = ?").run(endpoint);
+  }
+
+  setReminded(endpoint: string, at: string) {
+    this.#db.prepare("UPDATE devices SET reminded_at = ? WHERE endpoint = ?").run(at, endpoint);
+  }
+
+  devices(): DeviceRow[] {
+    const rows = this.#db
+      .prepare(
+        `SELECT endpoint, p256dh, auth, site, time_zone, reminded_at, users.id, email, lang, habits
+         FROM devices JOIN users ON users.id = user_id`,
+      )
+      .all();
+    return rows.map(({ id, email, lang, habits, ...device }) => ({ ...device, user: toUser({ id, email, lang, habits }) }) as DeviceRow);
+  }
+
+  hasMeal(userId: number, day: string, slot: Slot): boolean {
+    return this.#db.prepare("SELECT 1 FROM meals WHERE user_id = ? AND day = ? AND slot = ?").get(userId, day, slot) !== undefined;
   }
 
   // --- allowed addresses ---
@@ -268,6 +335,10 @@ function toEvent(row: Record<string, unknown>): DayEvent {
   return symptom !== null
     ? { ...recorded, kind: "symptom", symptom: symptom!, intensity: intensity! }
     : { ...recorded, kind: "stool", stool_type: stool_type! as StoolType, stool_note: stool_note! };
+}
+
+function toUser(row: Record<string, unknown>): UserRow {
+  return { ...row, habits: row.habits === null ? DEFAULT_HABITS : JSON.parse(row.habits as string) } as UserRow;
 }
 
 function toMeal(row: Record<string, unknown>): Meal {

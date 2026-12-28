@@ -1,7 +1,7 @@
 // Symptoms and stools, with the time at which they happened.
 
 import { isDay, isTime } from "./days.ts";
-import { isSnack, isText, USUAL_TIME, type Meal } from "./meals.ts";
+import { isAfterMidnight, isSnack, isText, USUAL_TIME, type Meal } from "./meals.ts";
 
 export const SYMPTOMS = [
   "bloating", "cramps", "nausea", "heartburn", "abdominal_pain", "heaviness", "burping", "diarrhea", "fatigue", "headache",
@@ -87,8 +87,7 @@ export function timeOf(entry: Entry): string | null {
 export function chronological<Each extends Entry>(entries: Each[]): Each[] {
   const order = (entry: Entry) => {
     const time = timeOf(entry) ?? "99:99";
-    // A dinner after midnight belongs to the day the evening started.
-    const late = !isEvent(entry) && entry.slot === "dinner" && time < "05:00";
+    const late = !isEvent(entry) && isAfterMidnight(entry.slot, time);
     return `${entry.day} ${late ? "24+" : ""}${time} ${isEvent(entry) ? entry.id : ""}`;
   };
   return entries
