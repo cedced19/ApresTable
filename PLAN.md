@@ -2,7 +2,7 @@
 
 A small installable web app to note, at each meal, what you eat and how you have felt since the last one. One account per person, French and English, data in SQLite, export ready for an LLM.
 
-Status: the icons are drawn, in `web/icons/`. The app itself is not started.
+Status: phases 1 to 7 are built. Phase 8 is waiting for the server. See section 11.
 
 ## 1. Decisions
 
@@ -25,7 +25,7 @@ There is one main screen. It opens on today, with the nearest meal already selec
 ```
 ┌────────────────────────────────────────┐
 │ Aujourd'hui                     ⬇   ⚙  │  export, settings
-│ lundi 28 décembre ⌄                    │  tap: full month
+│ ‹        lundi 28 décembre ⌄         › │  day by day, or tap for the month
 │                                        │
 │  lun  mar  mer  jeu  ven  sam  dim     │
 │ [28]  29   30   31    1    2    3      │
@@ -104,7 +104,7 @@ The calendar combines the two reference apps:
 | Email | `nodemailer` | Node has no built-in SMTP. This is the only runtime dependency, and it has none itself. |
 | Tests | `node:test` | Built in. |
 
-Development dependencies are `typescript` (type checking only), `esbuild`, `@types/node` and `@types/nodemailer`.
+Development dependencies are `typescript` (type checking only), `esbuild`, `sharp` (turns the app icon into PNG), `@types/node` and `@types/nodemailer`.
 
 In Node 26, running TypeScript is marked stable, but `node:sqlite` is still a release candidate, so all database code stays in one file. The tables below, saving over an existing meal, and the database's rejection of invalid values were tested on Node 26.15.1.
 
@@ -146,12 +146,16 @@ server/
   export.ts             Markdown, CSV, JSON
 shared/
   meals.ts              types, starting values, validation, nearest meal
+  days.ts               days, weeks and months
+  api.ts                types shared by the server and the app
 web/
   index.html  styles.css  manifest.webmanifest
   icons/                one SVG per icon (done)
   app.ts                startup and navigation
   login.ts  day.ts  calendar.ts  settings.ts
-  store.ts              API calls, local copy, pending changes
+  store.ts              local copy, pending changes
+  api.ts                calls to the server
+  dom.ts                small helpers to build the page
   icons.ts              loads the SVG files
   i18n/fr.ts  i18n/en.ts  i18n/index.ts
   sw.ts                 becomes /sw.js
@@ -270,8 +274,8 @@ Answers keep the domotic-center shape: `{ "ok": true, … }` or `{ "ok": false, 
 | `GET /api/auth/me` | Email, language, and whether the user is an administrator |
 | `PATCH /api/me` | `{ lang }`: changes the language |
 | `GET /api/meals?from=…&to=…` | Meals between two dates |
-| `PUT /api/meals/:day/:slot` | Saves a whole meal, or removes it if everything is at its starting value |
-| `GET /api/export?format=md\|csv\|json` | All of the user's data |
+| `PATCH /api/meals/:day/:slot` | Saves the fields that changed, or removes the meal if everything is back to its starting value |
+| `GET /api/export?format=md\|csv\|json&today=…` | All of the user's data, dated with the user's own day |
 | `GET /api/allowed-emails` | Administrators: the list |
 | `POST /api/allowed-emails` | Administrators: `{ email }`, adds an address |
 | `DELETE /api/allowed-emails/:email` | Administrators: removes an address |
@@ -304,11 +308,11 @@ Both work on `http://localhost`, so they can be tested on the PC before the doma
 Offline entry is handled by the app rather than the service worker:
 
 1. Each change is written to `localStorage` first, then sent. Nothing is lost if the phone closes the app.
-2. Unsent changes go out when the connection returns or at the next launch. Until then the screen shows "Enregistré sur le téléphone".
+2. Unsent changes go out when the connection returns or at the next launch. Until then the screen shows "Enregistré sur cet appareil".
 3. Months already viewed stay readable offline.
 4. Logging out erases this local copy. If changes are still unsent, the app asks first.
 
-If the same meal is edited on two devices, the last version to reach the server wins.
+Only the fields that changed are sent. If the same field is edited on two devices, the last version to reach the server wins, and the other fields are kept.
 
 ## 10. Export
 
@@ -328,6 +332,8 @@ The CSV has no explanation, since extra lines would break it in a spreadsheet.
 ## 11. Phases
 
 Each phase ends with something that can be checked. Phases 1 to 7 run on `http://localhost:8766`.
+
+Phases 1 to 7 are built and checked, except one point of phase 3: Gmail accepts the login of the sender account, but no real code has been sent yet. In phase 8, the README is corrected and the server image is ready.
 
 | Phase | Content | Done when |
 |---|---|---|

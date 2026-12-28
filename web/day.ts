@@ -1,0 +1,281 @@
+// The main screen: the calendar, and one meal to fill in.
+
+import { addDays, addMonths, localDay, monthOf } from "../shared/days.ts";
+import {
+  MAX_SLEEP, MAX_TEXT, nearestSlot, previousMeal, SLEEP_STEP, SLOTS,
+  type Feeling, type MealPatch, type Slot,
+} from "../shared/meals.ts";
+import { monthView, weekStrip } from "./calendar.ts";
+import { fill, h } from "./dom.ts";
+import { capitalize, formatDay, formatNumber, t } from "./i18n/index.ts";
+import { icon, type IconName } from "./icons.ts";
+import type { Status, Store } from "./store.ts";
+
+const FEELINGS: Feeling[] = [5, 4, 3, 2, 1]; // green to red
+const MAX_LOADING = 3000;
+
+export interface Place {
+  day: string;
+  slot: Slot;
+}
+
+export function placeNow(): Place {
+  const now = new Date();
+  return { day: localDay(now), slot: nearestSlot(now) };
+}
+
+export class DayScreen {
+  readonly root: HTMLElement;
+  place: Place;
+
+  #store: Store;
+  #actions: { openExport: () => void; openSettings: () => void };
+  /** The month shown when the calendar is open. */
+  #month: string | null = null;
+  #loaded = new Set<string>();
+  #form: MealForm;
+
+  #head = h("div", { class: "head" });
+  #calendar = h("section", { class: "card calendar" });
+  #tabs = h("div", { class: "tabs", role: "group" });
+  #formPlace = h("div");
+  #status = h("p", { class: "status", role: "status" });
+
+  constructor(store: Store, actions: { openExport: () => void; openSettings: () => void }, place = placeNow()) {
+    this.#store = store;
+    this.#actions = actions;
+    this.place = place;
+    this.#form = mealForm(store, place);
+    this.root = h("main", { class: "screen" }, this.#head, this.#calendar, this.#tabs, this.#formPlace, this.#status);
+    store.onChange = () => this.#refresh();
+    this.goTo(place);
+  }
+
+  goTo(place: Place) {
+    this.place = place;
+    this.#month = null;
+    if (this.#store.status === "saved") this.#store.status = "idle"; // it was about another meal
+    this.#form = mealForm(this.#store, place);
+    this.#formPlace.replaceChildren(this.#form.element);
+    this.#refresh();
+    void this.#load(monthOf(place.day));
+  }
+
+  /** Gets fresh data, for example when the app comes back to the screen. */
+  reload() {
+    this.#loaded.clear();
+    this.#refresh();
+    void this.#load(monthOf(this.place.day));
+  }
+
+  async #load(month: string) {
+    if (this.#loaded.has(month)) return;
+    this.#loaded.add(month);
+    const loading = this.#store.load(month);
+    if (!this.#store.isKnown(month)) {
+      // Do not let someone start typing over a meal that is about to appear.
+      const form = this.#form.element;
+      form.inert = true;
+      await Promise.race([loading, new Promise((resolve) => setTimeout(resolve, MAX_LOADING))]);
+      form.inert = false;
+    }
+    if (!(await loading)) this.#loaded.delete(month); // try again next time
+  }
+
+  #showMonth(month: string | null) {
+    this.#month = month;
+    this.#refresh();
+    if (month) void this.#load(month);
+  }
+
+  #refresh() {
+    const { day, slot } = this.place;
+    const today = localDay(new Date());
+    this.#showHead(day, today);
+
+    const options = {
+      store: this.#store, today, selected: day,
+      onPick: (picked: string) => this.goTo({ day: picked, slot: picked === today ? nearestSlot(new Date()) : slot }),
+    };
+    fill(this.#calendar, this.#month ? monthView(this.#month, options) : weekStrip(options));
+
+    fill(this.#tabs, ...SLOTS.map((each) => {
+      const { noted } = this.#store.get(day, each);
+      return h(
+        "button",
+        {
+          type: "button", "data-key": each, "aria-pressed": String(each === slot),
+          "aria-label": noted ? `${t.slots[each]}, ${t.noted}` : t.slots[each],
+          onclick: () => this.goTo({ day, slot: each }),
+        },
+        icon(each), h("span", {}, t.slots[each]), noted && h("span", { class: "tick" }, icon("check")),
+      );
+    }));
+
+    this.#form.update();
+    showStatus(this.#status, this.#store.status);
+  }
+
+  #showHead(day: string, today: string) {
+    const title =
+      day === today ? t.today
+      : day === addDays(today, -1) ? t.yesterday
+      : capitalize(formatDay(day, { weekday: "long" }));
+    const year = day.slice(0, 4) === today.slice(0, 4) ? {} : ({ year: "numeric" } as const);
+    const month = this.#month;
+
+    fill(
+      this.#head,
+      h(
+        "div",
+        { class: "title" },
+        h("h1", {}, title),
+        day !== today && roundButton("calendar", t.backToToday, "today", () => this.goTo(placeNow())),
+        roundButton("export", t.export, "export", this.#actions.openExport),
+        roundButton("settings", t.settings, "settings", this.#actions.openSettings),
+      ),
+      h(
+        "div",
+        { class: "date" },
+        roundButton("chevronLeft", month ? t.previousMonth : t.previousDay, "previous", () =>
+          month ? this.#showMonth(addMonths(month, -1)) : this.goTo({ ...this.place, day: addDays(day, -1) })),
+        h(
+          "button",
+          {
+            type: "button", class: "date-button", "data-key": "date", "aria-expanded": String(month !== null),
+            title: month ? t.closeCalendar : t.openCalendar,
+            onclick: () => this.#showMonth(month ? null : monthOf(day)),
+          },
+          h("span", {}, month
+            ? capitalize(formatDay(month + "-01", { month: "long", year: "numeric" }))
+            : capitalize(formatDay(day, { weekday: "long", day: "numeric", month: "long", ...year }))),
+          icon("chevronDown"),
+        ),
+        roundButton("chevronRight", month ? t.nextMonth : t.nextDay, "next", () =>
+          month ? this.#showMonth(addMonths(month, 1)) : this.goTo({ ...this.place, day: addDays(day, 1) }),
+          month ? month >= monthOf(today) : day >= today),
+      ),
+    );
+  }
+}
+
+function roundButton(name: IconName, label: string, key: string, onclick: () => void, disabled = false) {
+  return h("button", { type: "button", class: "round", "aria-label": label, title: label, "data-key": key, disabled, onclick }, icon(name));
+}
+
+function showStatus(element: HTMLElement, status: Status) {
+  if (element.dataset.status === status) return;
+  element.dataset.status = status;
+  if (status === "idle") element.replaceChildren();
+  else if (status === "saving") element.replaceChildren(t.saving);
+  else if (status === "saved") element.replaceChildren(icon("check"), t.saved);
+  else if (status === "local") element.replaceChildren(icon("savedOnPhone"), t.savedHere);
+  else element.replaceChildren(icon("close"), t.notSaved);
+}
+
+interface MealForm {
+  element: HTMLElement;
+  /** Shows the stored values, without disturbing what is being typed. */
+  update: () => void;
+}
+
+function mealForm(store: Store, { day, slot }: Place): MealForm {
+  const edit = (patch: MealPatch) => store.edit(day, slot, patch);
+  const current = () => store.get(day, slot).content;
+
+  const food = textArea("food", t.foodHint, (text) => edit({ food: text }));
+  const note = textArea("note", t.note, (text) => edit({ feeling_note: text }));
+  note.setAttribute("aria-label", t.note);
+
+  const reminder = h("p", { class: "reminder" });
+  const faces = FEELINGS.map((feeling) =>
+    h(
+      "button",
+      {
+        type: "button", class: `face feeling-${feeling}`,
+        onclick: () => edit({ feeling: current().feeling === feeling ? null : feeling }),
+      },
+      icon(`face${feeling}`),
+      h("span", {}, t.feelings[feeling]),
+    ),
+  );
+
+  const sickness = h(
+    "button",
+    {
+      type: "button", role: "switch", class: "row",
+      onclick: () => edit({ external_sickness: !current().external_sickness }),
+    },
+    icon("sickness"), h("span", { class: "grow" }, t.sickness), h("span", { class: "switch" }),
+  );
+
+  const hours = h("output", { "aria-live": "polite" });
+  const sleepButton = (name: "minus" | "plus", label: string, step: number) =>
+    roundButton(name, label, name, () =>
+      edit({ sleep_hours: Math.min(MAX_SLEEP, Math.max(0, current().sleep_hours + step)) }));
+  const less = sleepButton("minus", t.lessSleep, -SLEEP_STEP);
+  const more = sleepButton("plus", t.moreSleep, SLEEP_STEP);
+
+  const element = h(
+    "div",
+    { class: "form" },
+    h("section", { class: "card" }, h("label", { class: "heading", for: "food" }, icon("food"), t.food), food),
+    h(
+      "section",
+      { class: "card" },
+      h("h2", { class: "heading" }, icon("feeling"), t.since),
+      reminder,
+      h("div", { class: "faces", role: "group", "aria-label": t.since }, ...faces),
+      note,
+    ),
+    h(
+      "section",
+      { class: "card rows" },
+      sickness,
+      h("div", { class: "row", role: "group", "aria-label": t.sleep }, icon("sleep"), h("span", { class: "grow" }, t.sleep), less, hours, more),
+    ),
+  );
+
+  return {
+    element,
+    update() {
+      const content = current();
+      setText(food, content.food);
+      setText(note, content.feeling_note);
+      faces.forEach((button, i) => button.setAttribute("aria-pressed", String(FEELINGS[i] === content.feeling)));
+      sickness.setAttribute("aria-checked", String(content.external_sickness));
+      hours.textContent = t.hours(formatNumber(content.sleep_hours));
+      less.disabled = content.sleep_hours <= 0;
+      more.disabled = content.sleep_hours >= MAX_SLEEP;
+
+      const before = previousMeal(day, slot);
+      const eaten = store.get(before.day, before.slot).content.food.trim();
+      reminder.hidden = eaten === "";
+      const name = t.slots[before.slot];
+      reminder.replaceChildren(h("strong", {}, before.day === day ? t.sameDay(name) : t.dayBefore(name)), " ", eaten);
+    },
+  };
+}
+
+function textArea(id: string, placeholder: string, onText: (text: string) => void): HTMLTextAreaElement {
+  const area = h("textarea", {
+    id, placeholder, maxlength: MAX_TEXT, rows: 1,
+    oninput: () => {
+      onText(area.value);
+      fitHeight(area);
+    },
+  });
+  return area;
+}
+
+/** The stored text always includes what was typed, so this never undoes typing. */
+function setText(area: HTMLTextAreaElement, text: string) {
+  if (area.value === text) return;
+  area.value = text;
+  requestAnimationFrame(() => fitHeight(area));
+}
+
+function fitHeight(area: HTMLTextAreaElement) {
+  area.style.height = "auto";
+  area.style.height = `${area.scrollHeight + 2}px`;
+}

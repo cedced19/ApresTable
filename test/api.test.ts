@@ -1,0 +1,178 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+import { Auth } from "../server/auth.ts";
+import { Database } from "../server/db.ts";
+import { createApp } from "../server/routes.ts";
+
+const ADMIN = "admin@example.com";
+const folder = mkdtempSync(join(tmpdir(), "aprestable-"));
+const db = new Database(":memory:");
+const codes = new Map<string, { code: string; lang: string }>();
+const clock = { now: Date.now() };
+let base = "";
+
+writeFileSync(join(folder, "index.html"), "<!doctype html><title>ApresTable</title>");
+writeFileSync(join(folder, "app.js"), "1;");
+const auth = new Auth({
+  jwtSecret: "a-secret-used-only-by-these-tests-0123456789",
+  otpTtlMinutes: 5,
+  tokenValidityHours: 24,
+  isAllowed: (email) => email === ADMIN || db.isAllowed(email),
+  mailer: async (to, code, lang) => void codes.set(to, { code, lang }),
+  now: () => clock.now,
+});
+const server = createServer(createApp({ db, auth, admins: [ADMIN], otpTtlMinutes: 5, dist: folder }));
+
+before(async () => {
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+after(() => {
+  server.close();
+  server.closeAllConnections();
+  db.close();
+  rmSync(folder, { recursive: true, force: true });
+});
+
+async function call(method: string, path: string, token?: string, body?: unknown) {
+  const response = await fetch(base + path, {
+    method,
+    headers: {
+      ...(token && { Authorization: `Bearer ${token}` }),
+      ...(body !== undefined && { "Content-Type": "application/json" }),
+    },
+    ...(body !== undefined && { body: JSON.stringify(body) }),
+  });
+  return { status: response.status, data: (await response.json()) as any };
+}
+
+async function logIn(email: string, lang = "fr"): Promise<string> {
+  clock.now += 13 * 60_000; // stays under one code per minute and five per hour
+  assert.equal((await call("POST", "/api/auth/request", undefined, { email, lang })).status, 200);
+  const { code } = codes.get(email.trim().toLowerCase())!;
+  const { status, data } = await call("POST", "/api/auth/verify", undefined, { email, code, lang });
+  assert.equal(status, 200);
+  return data.token;
+}
+
+test("the whole login, with the first language remembered", async () => {
+  const token = await logIn("  Admin@Example.com ", "fr");
+  assert.deepEqual((await call("GET", "/api/auth/me", token)).data, {
+    ok: true, user: { email: ADMIN, lang: "fr", admin: true },
+  });
+  await logIn(ADMIN, "en");
+  assert.equal(codes.get(ADMIN)!.lang, "fr", "the email uses the saved language");
+  assert.equal((await call("GET", "/api/auth/me", token)).data.user.lang, "fr");
+  assert.equal((await call("PATCH", "/api/me", token, { lang: "en" })).data.user.lang, "en");
+  assert.equal((await call("GET", "/api/auth/me", token)).data.user.lang, "en");
+  assert.equal((await call("PATCH", "/api/me", token, { lang: "de" })).status, 400);
+});
+
+test("asking for a code says nothing about who is allowed", async () => {
+  const stranger = await call("POST", "/api/auth/request", undefined, { email: "stranger@example.com" });
+  assert.deepEqual(stranger, { status: 200, data: { ok: true, ttl_minutes: 5 } });
+  assert.ok(!codes.has("stranger@example.com"));
+  const again = await call("POST", "/api/auth/request", undefined, { email: "stranger@example.com" });
+  assert.equal(again.status, 429);
+  assert.ok(again.data.retry_after > 0 && again.data.retry_after <= 60);
+  assert.equal((await call("POST", "/api/auth/request", undefined, { email: "nope" })).data.error, "invalid_email");
+});
+
+test("every private route needs a valid token, sent in the header", async () => {
+  const routes = [
+    ["GET", "/api/auth/me"], ["PATCH", "/api/me"], ["GET", "/api/meals?from=2026-12-01&to=2026-12-31"],
+    ["PATCH", "/api/meals/2026-12-28/lunch"], ["GET", "/api/export?format=json&today=2026-12-28"],
+    ["GET", "/api/allowed-emails"], ["POST", "/api/allowed-emails"], ["DELETE", "/api/allowed-emails/a@example.com"],
+  ] as const;
+  const token = await logIn(ADMIN);
+  for (const [method, path] of routes) {
+    assert.equal((await call(method, path)).status, 401, path);
+    assert.equal((await call(method, path, "a.b.c")).status, 401, path);
+    const inUrl = `${path}${path.includes("?") ? "&" : "?"}token=${token}`;
+    assert.equal((await call(method, inUrl)).status, 401, `${path} with the token in the URL`);
+  }
+});
+
+test("only administrators manage the list, and removing someone blocks them at once", async () => {
+  const admin = await logIn(ADMIN);
+  assert.deepEqual((await call("POST", "/api/allowed-emails", admin, { email: " Guest@Example.com" })).data, {
+    ok: true, admins: [ADMIN], emails: ["guest@example.com"],
+  });
+  const guest = await logIn("guest@example.com", "en");
+  assert.equal((await call("GET", "/api/auth/me", guest)).data.user.admin, false);
+  assert.equal((await call("GET", "/api/allowed-emails", guest)).status, 403);
+  assert.equal((await call("POST", "/api/allowed-emails", guest, { email: "x@example.com" })).status, 403);
+  assert.equal((await call("DELETE", `/api/allowed-emails/${ADMIN}`, guest)).status, 403);
+  assert.equal((await call("DELETE", `/api/allowed-emails/${ADMIN}`, admin)).data.error, "is_admin");
+  assert.equal((await call("POST", "/api/allowed-emails", admin, { email: "not an email" })).data.error, "invalid_email");
+
+  await call("PATCH", "/api/meals/2026-12-28/lunch", guest, { food: "gardé" });
+  assert.deepEqual((await call("DELETE", "/api/allowed-emails/guest%40example.com", admin)).data.emails, []);
+  assert.equal((await call("GET", "/api/auth/me", guest)).status, 401);
+
+  await call("POST", "/api/allowed-emails", admin, { email: "guest@example.com" });
+  const meals = await call("GET", "/api/meals?from=2026-12-28&to=2026-12-28", guest);
+  assert.equal(meals.data.meals[0].food, "gardé", "meals come back with the address");
+});
+
+test("meals are saved, read, merged, cleared, and private", async () => {
+  const admin = await logIn(ADMIN);
+  await call("POST", "/api/allowed-emails", admin, { email: "other@example.com" });
+  const other = await logIn("other@example.com");
+  const path = "/api/meals/2026-11-02/dinner";
+  const range = "/api/meals?from=2026-11-01&to=2026-11-30";
+
+  assert.equal((await call("PATCH", path, admin, { food: "<b>gratin</b>" })).data.meal.food, "<b>gratin</b>");
+  assert.equal((await call("PATCH", path, admin, { feeling: 5 })).data.meal.food, "<b>gratin</b>");
+  assert.equal((await call("GET", range, admin)).data.meals.length, 1);
+  assert.deepEqual((await call("GET", range, other)).data.meals, []);
+  assert.doesNotMatch(await exported("json", other), /gratin/);
+  assert.match(await exported("json", admin), /gratin/);
+  assert.equal((await call("PATCH", path, admin, { food: "", feeling: null })).data.meal, null);
+  assert.deepEqual((await call("GET", range, admin)).data.meals, []);
+
+  async function exported(format: string, token: string) {
+    const response = await fetch(`${base}/api/export?format=${format}&today=2026-12-28`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(response.headers.get("content-disposition"), `attachment; filename="aprestable-2026-12-28.${format}"`);
+    return response.text();
+  }
+});
+
+test("invalid data is refused", async () => {
+  const token = await logIn(ADMIN);
+  for (const [path, body] of [
+    ["/api/meals/2026-02-30/lunch", { food: "x" }], ["/api/meals/2026-12-28/snack", { food: "x" }],
+    ["/api/meals/2026-12-28/lunch", { feeling: 9 }], ["/api/meals/2026-12-28/lunch", { sleep_hours: 25 }],
+    ["/api/meals/2026-12-28/lunch", { food: "x".repeat(4001) }], ["/api/meals/2026-12-28/lunch", {}],
+    ["/api/meals/2026-12-28/lunch", { user_id: 1 }], ["/api/meals/%E0%A4%A/lunch", { food: "x" }],
+  ] as const) assert.equal((await call("PATCH", path, token, body)).status, 400, path);
+
+  for (const query of ["", "?from=2026-12-01", "?from=a&to=b", "?from=2020-01-01&to=2026-12-31"]) {
+    assert.equal((await call("GET", "/api/meals" + query, token)).status, 400, query);
+  }
+  assert.equal((await call("GET", "/api/export?format=xml&today=2026-12-28", token)).status, 400);
+  assert.equal((await call("PATCH", "/api/me", token, { padding: "x".repeat(70_000) })).status, 413);
+  assert.equal((await call("GET", "/api/nothing", token)).status, 404);
+
+  const form = await fetch(base + "/api/auth/request", { method: "POST", body: JSON.stringify({ email: ADMIN }) });
+  assert.equal(form.status, 400, "only JSON requests are accepted");
+});
+
+test("files are served with safety headers and nothing else is reachable", async () => {
+  const page = await fetch(base + "/");
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get("content-security-policy")!, /script-src 'self'/);
+  assert.equal(page.headers.get("cache-control"), "no-cache");
+  const etag = page.headers.get("etag")!;
+  assert.equal((await fetch(base + "/", { headers: { "If-None-Match": etag } })).status, 304);
+  for (const path of ["/config.json", "/../config.json", "/..%2fconfig.json", "/data/aprestable.db", "/server/main.ts"]) {
+    assert.equal((await fetch(base + path)).status, 404, path);
+  }
+});

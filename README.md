@@ -5,8 +5,8 @@
 **ApresTable** is a lightweight, privacy-first **Progressive Web App (PWA)** designed to capture the link between your meals and your physical well-being — without the clutter of calorie counting, macro spreadsheets, or clinical medical interfaces.
 
 After each meal, simply log:
-1. **How you felt** since your last meal (energy, digestion, comfort, mood).
-2. **What you just ate** (fast free-text or tag-based entry).
+1. **How you felt** since your last meal: one of five faces, and a detail if you wish.
+2. **What you just ate**, as free text.
 
 ApresTable keeps data capture dead simple today, while producing **clean, structured, LLM-ready exports** so you can later feed your history into local or cloud Large Language Models to uncover subtle patterns, correlations, and hypotheses over time.
 
@@ -17,7 +17,8 @@ ApresTable keeps data capture dead simple today, while producing **clean, struct
 - **Feedback-Loop First:** Built around a simple cycle (*last meal → current state → new meal*) rather than obsessive calorie tracking.
 - **LLM-Ready Exports:** Export your chronological log in structured formats (`JSON`, `CSV`, or clean `Markdown`) specifically formatted to be pasted or ingested into LLMs for pattern discovery, summaries, and delayed correlation checks (0–72h windows).
 - **Installable PWA:** Works seamlessly on iOS, Android, and desktop. Add it to your home screen for an app-like experience with offline support.
-- **Local-First & Private:** Your health and eating habits belong to you. Data is stored locally on your device with no mandatory account, ads, or third-party tracking.
+- **Self-Hosted & Private:** Your health and eating habits belong to you. Data is stored in a SQLite file on your own server, with one private account per person, no ads and no third-party tracking.
+- **French & English:** The language follows your browser at first login, and can be changed in the settings.
 - **Fast Logging:** Designed to take less than 15 seconds per meal.
 - **Model-Agnostic Analysis:** Keep full control over your privacy — analyze your exported journal with a local LLM (Ollama, LM Studio, llama.cpp) or your preferred AI assistant whenever you want.
 
@@ -35,14 +36,63 @@ ApresTable separates **capture** from **analysis**: a frictionless, open-source 
 
 ## Getting Started
 
-### Option 1: Use as a PWA (Recommended)
-1. Open the deployed web app in your mobile browser (Safari on iOS / Chrome on Android).
+### Use it as an app
+1. Open the address of your ApresTable server in your mobile browser (Safari on iOS / Chrome on Android).
 2. Tap **Share → Add to Home Screen** (iOS) or **Install App** (Android).
-3. Launch **ApresTable** offline or online directly from your home screen.
+3. Launch **ApresTable** from your home screen, online or offline. Meals noted offline are sent once the connection is back.
 
-### Option 2: Run Locally
+Installing and offline use need HTTPS, except on `localhost`.
+
+### Configuration
+
+You need Docker and a Gmail account with an [app password](https://support.google.com/accounts/answer/185833), used to send login codes.
+
 ```bash
-git clone [https://github.com/](https://github.com/)<your-username>/aprestable.git
-cd aprestable
-npm install
-npm start
+git clone https://github.com/cedced19/ApresTable.git
+cd ApresTable
+cp config.example.json config.json
+```
+
+Then fill in `config.json`. It holds passwords and is ignored by git: never commit it.
+
+| Key | Meaning |
+|---|---|
+| `auth.admins` | Addresses that can always log in, and allow other people from the settings screen |
+| `auth.sender` | The Gmail address and app password that send the codes |
+| `auth.jwt_secret` | A long random text, for example from `openssl rand -hex 32`. Changing it logs everyone out |
+
+### Run it on your computer
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml watch
+```
+
+Open <http://localhost:8766>. Changes to the code are applied automatically. While it runs, tests and type checks are started with:
+
+```bash
+docker exec aprestable npm test
+docker exec aprestable npm run typecheck
+```
+
+### Run it on a server
+
+```bash
+docker compose up -d --build
+```
+
+- The app answers in HTTP on `127.0.0.1:8766`. Put a reverse proxy with HTTPS in front of it, such as Caddy.
+- The app runs as user 1000 and stores its database in `data/`. If your own user has another number, run `sudo chown -R 1000:1000 data`.
+- To update: `git pull`, then the same command again.
+- To back up: `docker compose stop`, copy `data/`, then `docker compose start`. A copy made while the app is running can be incomplete.
+
+## Exports
+
+| Format | Best for |
+|---|---|
+| Markdown | Pasting into an LLM. It starts with an explanation of each field |
+| CSV | Spreadsheets. Values are separated by commas: in a French or German Excel, import it with **Data → From Text/CSV** |
+| JSON | Programs |
+
+## Icons
+
+Every icon is an SVG file in `web/icons/`. Edit one and rebuild: the app and its home screen icon follow.

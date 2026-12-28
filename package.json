@@ -1,0 +1,24 @@
+{
+  "name": "aprestable",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Note what you eat and how you feel, meal after meal.",
+  "engines": { "node": ">=26" },
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "start": "node server/main.ts",
+    "typecheck": "tsc -p tsconfig.json && tsc -p web/tsconfig.json && tsc -p web/tsconfig.sw.json",
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "dependencies": {
+    "nodemailer": "^11.4.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/nodemailer": "^8.0.2",
+    "esbuild": "^0.28.2",
+    "sharp": "^0.35.6",
+    "typescript": "^7.1.2"
+  }
+}

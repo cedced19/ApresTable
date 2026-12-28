@@ -1,0 +1,186 @@
+import { EXPORT_FORMATS, LANGS, type AllowedEmails, type ExportFormat, type Lang, type User } from "../shared/api.ts";
+import { localDay } from "../shared/days.ts";
+import { allow, disallow, getAllowed, getExport } from "./api.ts";
+import { fill, h, openPanel } from "./dom.ts";
+import { lang, t } from "./i18n/index.ts";
+import { icon, type IconName } from "./icons.ts";
+import { errorText } from "./login.ts";
+import type { Store } from "./store.ts";
+
+const LANG_NAMES: Record<Lang, string> = { fr: "Français", en: "English" };
+const FORMAT_ICONS: Record<ExportFormat, IconName> = { md: "exportMarkdown", csv: "exportCsv", json: "exportJson" };
+
+function statusLine() {
+  const element = h("p", { class: "form-status", role: "status" });
+  const say = (text: string, isError = false) => {
+    element.textContent = text;
+    element.classList.toggle("error", isError);
+  };
+  return { element, say };
+}
+
+// --- export ---
+
+export function openExport(store: Store) {
+  const { element: status, say } = statusLine();
+  const buttons = EXPORT_FORMATS.map((format) => {
+    const [name, use] = t.exportFormats[format] as [string, string];
+    return h(
+      "button",
+      { type: "button", class: "choice", onclick: () => void run(format) },
+      icon(FORMAT_ICONS[format]), h("strong", {}, name), h("span", {}, use),
+    );
+  });
+
+  async function run(format: ExportFormat) {
+    buttons.forEach((button) => (button.disabled = true));
+    say("");
+    try {
+      await store.flush();
+      if (store.hasPending()) say(t.exportUnsent, true);
+      else await deliver(await getExport(format, localDay(new Date())));
+    } catch (error) {
+      say(errorText(error), true);
+    } finally {
+      buttons.forEach((button) => (button.disabled = false));
+    }
+  }
+
+  openPanel(t.export, t.close, icon("close"), h("p", {}, t.exportIntro), h("div", { class: "choices" }, ...buttons), status);
+}
+
+/** The share sheet on phones that accept the file, otherwise a download. */
+async function deliver(file: File) {
+  const isTouch = matchMedia("(pointer: coarse)").matches;
+  if (isTouch && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return;
+    } catch (error) {
+      if ((error as Error).name === "AbortError") return; // closed by the user
+    }
+  }
+  const url = URL.createObjectURL(file);
+  h("a", { href: url, download: file.name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+// --- settings ---
+
+interface SettingsOptions {
+  user: User;
+  store: Store;
+  onLang: (lang: Lang) => void;
+  onLogOut: () => void;
+}
+
+export function openSettings({ user, store, onLang, onLogOut }: SettingsOptions) {
+  const { element: status, say } = statusLine();
+
+  const languages = h("div", { class: "choices" }, ...LANGS.map((each) =>
+    h(
+      "button",
+      {
+        type: "button", class: "choice", lang: each, "aria-pressed": String(each === lang),
+        onclick: () => {
+          panel.close();
+          if (each !== lang) onLang(each);
+        },
+      },
+      h("strong", {}, LANG_NAMES[each]),
+    )));
+
+  const logOutPlace = h("div", {}, action("logout", t.logOut, () => {
+    if (!store.hasPending()) return leave();
+    logOutPlace.replaceChildren(
+      h("p", { class: "form-status error" }, t.unsentWarning),
+      h("div", { class: "choices" },
+        h("button", { type: "button", class: "choice", onclick: () => panel.close() }, h("strong", {}, t.cancel)),
+        h("button", { type: "button", class: "choice danger", onclick: leave }, h("strong", {}, t.logOutAnyway))),
+    );
+  }));
+  const leave = () => {
+    panel.close();
+    onLogOut();
+  };
+
+  const panel = openPanel(
+    t.settings, t.close, icon("close"),
+    h("p", { class: "account" }, user.email),
+    h("h3", { class: "heading" }, icon("language"), t.language),
+    languages,
+    user.admin && peopleSection(),
+    action("reload", t.reload, () => void reloadApp().catch(() => say(t.offline, true))),
+    logOutPlace,
+    status,
+  );
+}
+
+function action(name: IconName, label: string, onclick: () => void) {
+  return h("button", { type: "button", class: "row action", onclick }, icon(name), h("span", { class: "grow" }, label));
+}
+
+/** Only shown to administrators. The server checks it as well. */
+function peopleSection(): HTMLElement {
+  const { element: status, say } = statusLine();
+  const list = h("ul", { class: "people" });
+  const input = h("input", {
+    type: "email", required: true, autocomplete: "off", autocapitalize: "none", "aria-label": t.emailLabel, placeholder: "email@example.com",
+  });
+  const add = h("button", { type: "submit", class: "round filled", "aria-label": t.addPerson, title: t.addPerson }, icon("plus"));
+
+  const show = ({ admins, emails }: AllowedEmails) =>
+    fill(
+      list,
+      ...admins.map((email) => h("li", {}, h("span", { class: "grow" }, email), h("small", {}, t.administrator))),
+      ...emails.map((email) =>
+        h("li", {}, h("span", { class: "grow" }, email),
+          h("button", { type: "button", class: "round", "aria-label": t.removePerson(email), title: t.removePerson(email),
+            onclick: () => void run(() => disallow(email)) }, icon("trash")))),
+    );
+
+  async function run(request: () => Promise<AllowedEmails>): Promise<boolean> {
+    say("");
+    try {
+      show(await request());
+      return true;
+    } catch (error) {
+      say(errorText(error), true);
+      return false;
+    }
+  }
+
+  void run(getAllowed);
+  return h(
+    "section",
+    {},
+    h("h3", { class: "heading" }, icon("people"), t.people),
+    h("p", {}, t.peopleIntro),
+    list,
+    h("form", {
+      class: "add",
+      onsubmit: async (event) => {
+        event.preventDefault();
+        add.disabled = true;
+        if (await run(() => allow(input.value))) input.value = "";
+        add.disabled = false;
+      },
+    }, input, add),
+    status,
+  );
+}
+
+/**
+ * Drops the service worker and its cache, then reloads, as in domotic-center.
+ * Fails without touching anything if the server cannot be reached, because the
+ * app could not start again.
+ */
+async function reloadApp() {
+  const page = await fetch("/", { cache: "reload" });
+  if (!page.ok) throw new Error("unreachable");
+  const registrations = (await navigator.serviceWorker?.getRegistrations()) ?? [];
+  await Promise.all(registrations.map((registration) => registration.unregister()));
+  const keys = "caches" in window ? await caches.keys() : [];
+  await Promise.all(keys.filter((key) => key.startsWith("aprestable-")).map((key) => caches.delete(key)));
+  location.reload();
+}

@@ -1,0 +1,183 @@
+// The meals on this device: a copy of what the server has, plus the changes it
+// has not received yet. Everything is written to localStorage right away, so
+// nothing is lost if the phone closes the app or has no network.
+
+import { addDays, monthGrid } from "../shared/days.ts";
+import { emptyMeal, isEmpty, type MealContent, type MealPatch, type Slot } from "../shared/meals.ts";
+import { ApiError, getMeals, patchMeal, Unreachable } from "./api.ts";
+
+const SEND_DELAY = 600;
+const RETRY_DELAY = 20_000;
+
+export type Status = "idle" | "saving" | "saved" | "local" | "refused";
+
+type Key = `${string}/${Slot}`;
+interface Stored {
+  meals: Record<Key, MealContent>;
+  pending: Record<Key, MealPatch>;
+  /** Months already received at least once. */
+  months: string[];
+}
+
+export class Store {
+  status: Status = "idle";
+  /** Called after every change. */
+  onChange = () => {};
+
+  #prefix: string;
+  #timer: ReturnType<typeof setTimeout> | undefined;
+  #sending: Promise<void> | null = null;
+  /** When each meal last changed here, to ignore older answers of the server. */
+  #changes = new Map<string, number>();
+  #clock = 0;
+
+  /** Each account has its own data, in case several people share a device. */
+  constructor(email: string) {
+    this.#prefix = `aprestable.${email}.`;
+    if (this.hasPending()) this.status = "local";
+  }
+
+  #read<Name extends keyof Stored>(name: Name): Stored[Name] {
+    const text = localStorage.getItem(this.#prefix + name);
+    if (text !== null) return JSON.parse(text);
+    return (name === "months" ? [] : {}) as Stored[Name];
+  }
+
+  #write<Name extends keyof Stored>(name: Name, value: Stored[Name]) {
+    const text = JSON.stringify(value);
+    try {
+      localStorage.setItem(this.#prefix + name, text);
+    } catch {
+      // Storage is full. Meals can be downloaded again, unsent changes cannot.
+      localStorage.removeItem(this.#prefix + "meals");
+      localStorage.removeItem(this.#prefix + "months");
+      if (name === "pending") localStorage.setItem(this.#prefix + name, text);
+    }
+  }
+
+  get(day: string, slot: Slot): { content: MealContent; noted: boolean } {
+    const key: Key = `${day}/${slot}`;
+    const content = { ...emptyMeal(slot), ...this.#read("meals")[key], ...this.#read("pending")[key] };
+    return { content, noted: !isEmpty(slot, content) };
+  }
+
+  hasPending(): boolean {
+    return Object.keys(this.#read("pending")).length > 0;
+  }
+
+  isKnown(month: string): boolean {
+    return this.#read("months").includes(month);
+  }
+
+  /** Saves changed fields here at once, and on the server shortly after. */
+  edit(day: string, slot: Slot, patch: MealPatch) {
+    const key: Key = `${day}/${slot}`;
+    const pending = this.#read("pending");
+    pending[key] = { ...pending[key], ...patch };
+    this.#write("pending", pending);
+    this.#changes.set(key, ++this.#clock);
+    this.#update(navigator.onLine ? "saving" : "local");
+    this.#sendIn(SEND_DELAY);
+  }
+
+  #sendIn(delay: number) {
+    clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => void this.flush(), delay);
+  }
+
+  /** Sends every waiting change. */
+  flush(): Promise<void> {
+    clearTimeout(this.#timer);
+    this.#sending ??= this.#send().finally(() => (this.#sending = null));
+    return this.#sending;
+  }
+
+  async #send() {
+    const refused = new Set<string>();
+    let sent = false;
+    for (;;) {
+      const next = Object.entries(this.#read("pending")).find(([key]) => !refused.has(key)) as [Key, MealPatch] | undefined;
+      if (!next) break;
+      const [key, patch] = next;
+      const [day, slot] = key.split("/") as [string, Slot];
+      try {
+        const meal = await patchMeal(day, slot, patch);
+        this.#received(key, patch, meal);
+        sent = true;
+      } catch (error) {
+        if (error instanceof Unreachable) {
+          this.#update("local");
+          this.#sendIn(RETRY_DELAY);
+          return;
+        }
+        if (!(error instanceof ApiError)) throw error;
+        if (error.code === "unauthorized") return; // the login screen is shown, changes are kept
+        refused.add(key);
+      }
+    }
+    if (refused.size > 0) this.#update("refused");
+    else if (sent) this.#update("saved");
+  }
+
+  #received(key: Key, patch: MealPatch, meal: MealContent | null) {
+    const meals = this.#read("meals");
+    if (meal) {
+      const { food, feeling, feeling_note, external_sickness, sleep_hours } = meal;
+      meals[key] = { food, feeling, feeling_note, external_sickness, sleep_hours };
+    } else delete meals[key];
+    this.#write("meals", meals);
+
+    // Fields changed again while sending stay in the list.
+    const pending = this.#read("pending");
+    const rest = Object.entries(pending[key] ?? {}).filter(([field, value]) => patch[field as keyof MealPatch] !== value);
+    if (rest.length > 0) pending[key] = Object.fromEntries(rest);
+    else delete pending[key];
+    this.#write("pending", pending);
+    this.#changes.set(key, ++this.#clock);
+  }
+
+  /** Gets a month, with the days around it shown in the calendar. */
+  async load(month: string): Promise<boolean> {
+    const grid = monthGrid(month);
+    const from = addDays(grid[0]!, -1); // for the reminder of the dinner before
+    const to = grid.at(-1)!;
+    const start = this.#clock;
+    let received;
+    try {
+      received = await getMeals(from, to);
+    } catch (error) {
+      if (error instanceof Unreachable || error instanceof ApiError) return false;
+      throw error;
+    }
+    const unchanged = (key: string) => (this.#changes.get(key) ?? 0) <= start;
+    const meals = this.#read("meals");
+    for (const key of Object.keys(meals) as Key[]) {
+      const day = key.slice(0, 10);
+      if (day >= from && day <= to && unchanged(key)) delete meals[key];
+    }
+    for (const { day, slot, ...content } of received) {
+      const key: Key = `${day}/${slot}`;
+      if (unchanged(key)) meals[key] = content;
+    }
+    this.#write("meals", meals);
+    if (!this.isKnown(month)) this.#write("months", [...this.#read("months"), month]);
+    this.onChange();
+    return true;
+  }
+
+  /** Forgets everything on this device, unsent changes included. */
+  erase() {
+    clearTimeout(this.#timer);
+    for (const name of ["meals", "pending", "months"]) localStorage.removeItem(this.#prefix + name);
+  }
+
+  stop() {
+    clearTimeout(this.#timer);
+    this.onChange = () => {};
+  }
+
+  #update(status: Status) {
+    this.status = status;
+    this.onChange();
+  }
+}

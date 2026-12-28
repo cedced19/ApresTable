@@ -1,0 +1,172 @@
+// Every SQL query of the project is in this file.
+
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import type { Lang } from "../shared/api.ts";
+import { emptyMeal, isEmpty, type Feeling, type Meal, type MealPatch, type Slot } from "../shared/meals.ts";
+
+export interface UserRow {
+  id: number;
+  email: string;
+  lang: Lang;
+}
+
+/** One entry per schema version. Never edit an entry already deployed: add one. */
+const MIGRATIONS = [
+  `
+  CREATE TABLE users (
+    id            INTEGER PRIMARY KEY,
+    email         TEXT NOT NULL UNIQUE,
+    lang          TEXT NOT NULL CHECK (lang IN ('fr','en')),
+    created_at    TEXT NOT NULL,
+    last_login_at TEXT NOT NULL
+  ) STRICT;
+
+  CREATE TABLE allowed_emails (
+    email      TEXT PRIMARY KEY,
+    added_by   INTEGER NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL
+  ) STRICT;
+
+  CREATE TABLE meals (
+    user_id           INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    day               TEXT NOT NULL,
+    slot              TEXT NOT NULL CHECK (slot IN ('breakfast','lunch','dinner')),
+    food              TEXT NOT NULL DEFAULT '',
+    feeling           INTEGER CHECK (feeling BETWEEN 1 AND 5),
+    feeling_note      TEXT NOT NULL DEFAULT '',
+    external_sickness INTEGER NOT NULL DEFAULT 0 CHECK (external_sickness IN (0,1)),
+    sleep_hours       REAL NOT NULL DEFAULT 0 CHECK (sleep_hours BETWEEN 0 AND 24),
+    created_at        TEXT NOT NULL,
+    updated_at        TEXT NOT NULL,
+    PRIMARY KEY (user_id, day, slot)
+  ) STRICT, WITHOUT ROWID;
+  `,
+];
+
+const MEAL_COLUMNS = "day, slot, food, feeling, feeling_note, external_sickness, sleep_hours";
+// Meals of a day in the order they are eaten, not in alphabetical order.
+const MEAL_ORDER = "day, CASE slot WHEN 'breakfast' THEN 1 WHEN 'lunch' THEN 2 ELSE 3 END";
+
+export class Database {
+  #db: DatabaseSync;
+
+  /** `path` may be ":memory:", for tests. */
+  constructor(path: string) {
+    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
+    this.#db = new DatabaseSync(path);
+    this.#db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;");
+    this.#migrate();
+  }
+
+  #migrate() {
+    const { user_version: version } = this.#db.prepare("PRAGMA user_version").get() as { user_version: number };
+    if (version > MIGRATIONS.length) throw new Error("The database was created by a newer version of ApresTable.");
+    for (let next = version; next < MIGRATIONS.length; next++) {
+      this.#db.exec(`BEGIN; ${MIGRATIONS[next]} PRAGMA user_version = ${next + 1}; COMMIT;`);
+    }
+  }
+
+  close() {
+    this.#db.close();
+  }
+
+  // --- users ---
+
+  findUser(email: string): UserRow | undefined {
+    return this.#db.prepare("SELECT id, email, lang FROM users WHERE email = ?").get(email) as UserRow | undefined;
+  }
+
+  /** Creates the account at the first login. Later logins keep the saved language. */
+  logIn(email: string, lang: Lang): UserRow {
+    const now = new Date().toISOString();
+    this.#db
+      .prepare(
+        `INSERT INTO users (email, lang, created_at, last_login_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT (email) DO UPDATE SET last_login_at = excluded.last_login_at`,
+      )
+      .run(email, lang, now, now);
+    return this.findUser(email)!;
+  }
+
+  setLang(userId: number, lang: Lang) {
+    this.#db.prepare("UPDATE users SET lang = ? WHERE id = ?").run(lang, userId);
+  }
+
+  // --- allowed addresses ---
+
+  isAllowed(email: string): boolean {
+    return this.#db.prepare("SELECT 1 FROM allowed_emails WHERE email = ?").get(email) !== undefined;
+  }
+
+  allowedEmails(): string[] {
+    const rows = this.#db.prepare("SELECT email FROM allowed_emails ORDER BY email").all() as { email: string }[];
+    return rows.map((row) => row.email);
+  }
+
+  allow(email: string, addedBy: number) {
+    this.#db
+      .prepare("INSERT INTO allowed_emails (email, added_by, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
+      .run(email, addedBy, new Date().toISOString());
+  }
+
+  disallow(email: string) {
+    this.#db.prepare("DELETE FROM allowed_emails WHERE email = ?").run(email);
+  }
+
+  // --- meals: always limited to one user ---
+
+  meals(userId: number, from: string, to: string): Meal[] {
+    return this.#db
+      .prepare(`SELECT ${MEAL_COLUMNS} FROM meals WHERE user_id = ? AND day BETWEEN ? AND ? ORDER BY ${MEAL_ORDER}`)
+      .all(userId, from, to)
+      .map(toMeal);
+  }
+
+  allMeals(userId: number): Meal[] {
+    return this.meals(userId, "0000-00-00", "9999-99-99");
+  }
+
+  /**
+   * Applies the changed fields on top of what is already saved. Returns the
+   * meal, or null if nothing is left in it: the row is then removed.
+   */
+  saveMeal(userId: number, day: string, slot: Slot, patch: MealPatch): Meal | null {
+    const row = this.#db
+      .prepare(`SELECT ${MEAL_COLUMNS} FROM meals WHERE user_id = ? AND day = ? AND slot = ?`)
+      .get(userId, day, slot);
+    const meal: Meal = { day, slot, ...emptyMeal(slot), ...(row && toMeal(row)), ...patch };
+
+    if (isEmpty(slot, meal)) {
+      this.#db.prepare("DELETE FROM meals WHERE user_id = ? AND day = ? AND slot = ?").run(userId, day, slot);
+      return null;
+    }
+    const now = new Date().toISOString();
+    this.#db
+      .prepare(
+        `INSERT INTO meals (user_id, ${MEAL_COLUMNS}, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (user_id, day, slot) DO UPDATE SET
+           food = excluded.food, feeling = excluded.feeling, feeling_note = excluded.feeling_note,
+           external_sickness = excluded.external_sickness, sleep_hours = excluded.sleep_hours,
+           updated_at = excluded.updated_at`,
+      )
+      .run(
+        userId, day, slot, meal.food, meal.feeling, meal.feeling_note,
+        meal.external_sickness ? 1 : 0, meal.sleep_hours, now, now,
+      );
+    return meal;
+  }
+}
+
+function toMeal(row: Record<string, unknown>): Meal {
+  return {
+    day: row.day as string,
+    slot: row.slot as Slot,
+    food: row.food as string,
+    feeling: row.feeling as Feeling | null,
+    feeling_note: row.feeling_note as string,
+    external_sickness: row.external_sickness === 1,
+    sleep_hours: row.sleep_hours as number,
+  };
+}

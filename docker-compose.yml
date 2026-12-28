@@ -1,0 +1,11 @@
+services:
+  aprestable:
+    build: .
+    container_name: aprestable
+    restart: unless-stopped
+    # Only reachable from this machine: the reverse proxy handles HTTPS.
+    ports:
+      - "127.0.0.1:8766:8766"
+    volumes:
+      - ./config.json:/app/config.json:ro
+      - ./data:/app/data

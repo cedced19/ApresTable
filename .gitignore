@@ -1,0 +1,9 @@
+# Holds the email password and the login secret: never commit it.
+/config.json
+
+# The database, except the empty folder itself
+/data/*
+!/data/.gitkeep
+
+/dist/
+node_modules/

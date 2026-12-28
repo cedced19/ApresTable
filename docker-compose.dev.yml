@@ -1,0 +1,23 @@
+# Development, on top of docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml watch
+services:
+  aprestable:
+    build:
+      target: dev
+    restart: "no"
+    volumes:
+      # Instead of ./data: SQLite can be unreliable in a Windows folder shared
+      # with a container.
+      - dev-data:/app/data
+    develop:
+      watch:
+        - { action: sync+restart, path: ./server, target: /app/server }
+        - { action: sync+restart, path: ./shared, target: /app/shared }
+        - { action: sync+restart, path: ./web, target: /app/web }
+        - { action: sync+restart, path: ./scripts, target: /app/scripts }
+        - { action: sync, path: ./test, target: /app/test }
+        - { action: rebuild, path: ./package-lock.json }
+
+volumes:
+  dev-data:
