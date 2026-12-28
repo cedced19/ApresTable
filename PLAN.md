@@ -31,9 +31,9 @@ There is one main screen. It opens on today, with the nearest meal already selec
 │ [28]  29   30   31    1    2    3      │
 │  ●●                                    │  one dot per meal
 │                                        │
+│ [Symptômes][Selles][Médicaments][Sport]│
 │ [🌅 Petit-déj ✓] [☀ Déjeuner] [🌙 Dîner]│
 │ [🍎 16:00 · Pomme] [+ Ajouter un snack]│
-│ [ Symptômes ] [ Selles ] [Médicaments ]│
 │                                        │
 │ 🍴 Ce que je mange                     │
 │ ┌────────────────────────────────────┐ │
@@ -101,7 +101,7 @@ The settings can turn off the suggestions, or only the list.
 
 ### Symptoms, stools, medication and physical activity
 
-Four buttons under the snack button each open a sub page:
+Four buttons in one row above the meals, without their text on a narrow screen, each open a sub page. The meals and snacks come below them, right above the form that they change:
 
 - **Symptoms:** eleven common ones and a field for another. Several can be chosen at once, and each needs its own intensity from 1 to 10.
 - **Stools:** one of the seven shapes of the Bristol scale, and an optional remark. No photos.

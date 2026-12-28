@@ -125,10 +125,18 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
 .snack span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
 .snack[aria-pressed="true"] { background: var(--main); color: var(--white); }
 .add-snack { flex: 1 0 auto; border: 1.5px dashed #7fb6c4; }
-.record { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+/* Always one row: only the icons unless the four texts fit. */
+.record { display: flex; gap: 8px; }
 .record button {
-  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 6px 4px;
-  border-radius: 16px; font-size: 15px; font-weight: 600;
+  flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 6px 8px;
+  border-radius: 16px; font-size: 15px; font-weight: 600; white-space: nowrap;
+}
+.record .icon { width: 28px; height: 28px; }
+.record span { display: none; }
+@media (min-width: 520px) {
+  .record button { flex: 1 1 auto; }
+  .record .icon { width: 24px; height: 24px; }
+  .record span { display: inline; }
 }
 .record .symptoms { background: var(--symptom-pale); color: var(--symptom); box-shadow: inset 0 0 0 1.5px #f3c9b1; }
 .record .stool { background: var(--stool-pale); color: var(--stool); box-shadow: inset 0 0 0 1.5px #dfc9ab; }

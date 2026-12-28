@@ -74,7 +74,7 @@ export class DayScreen {
       "main", { class: "page" },
       h(
         "div", { class: "screen" },
-        this.#head, this.#calendar, h("div", { class: "meals" }, this.#tabs, this.#snacks, this.#record), this.#formPlace, this.#status,
+        this.#head, this.#calendar, h("div", { class: "meals" }, this.#record, this.#tabs, this.#snacks), this.#formPlace, this.#status,
       ),
       h("div", { class: "timeline-back" }, this.#timeline),
     );
@@ -248,8 +248,9 @@ function roundButton(name: IconName, label: string, key: string, onclick: () => 
   return h("button", { type: "button", class: "round", "aria-label": label, title: label, "data-key": key, disabled, onclick }, icon(name));
 }
 
+/** Its text is hidden on narrow screens, hence the label. */
 function recordButton(name: IconName, label: string, onclick: () => void) {
-  return h("button", { type: "button", class: name, onclick }, icon(name), label);
+  return h("button", { type: "button", class: name, "aria-label": label, title: label, onclick }, icon(name), h("span", {}, label));
 }
 
 function showStatus(element: HTMLElement, status: Status) {
