@@ -73,7 +73,8 @@ The calendar combines the two reference apps:
 | `feeling_note` | Small text area, optional | Empty |
 | `external_sickness` | Switch with a thermometer icon | Off |
 | `sleep_hours` | − / + in steps of 0.5 h, with a bed icon | 8 for breakfast, 0 for lunch and dinner |
-| `time` | Optional. Five one-tap times around the usual hour (tap again to clear), or a field for the exact minute | Not set. Shown as "vers 12:00" |
+| `time` | Optional. Five one-tap times around the usual hour (tap again to clear), or a field for the exact minute | Not set. The usual hour is shown as "vers 12:00" |
+| `skipped` | A box under the food, "J'ai sauté ce repas". Once ticked, the food and time fields disappear, but how one felt and slept can still be noted. Unticking it brings back what was typed | Not ticked, or ticked if the meal is usually skipped (settings) |
 
 ### Snacks
 
@@ -92,11 +93,13 @@ In the timeline, tapping a symptom or a stool opens it again to change anything,
 
 ### Timeline of the day
 
-At the very end of the page, on a dark background: everything noted on the selected day, in the order it happened. A meal without a time is placed at its usual one and shown as "vers 12:00". A dinner after midnight ends the evening, and a snack without a time comes last.
+At the very end of the page, on a dark background: everything noted on the selected day, in the order it happened. A meal without a time is placed at its usual one and shown as "vers 12:00". A skipped meal is shown as "Repas sauté", with "comme d'habitude" if it comes from the settings. A dinner after midnight ends the evening, and a snack without a time comes last.
 
 ### Behaviour
 
-- **Nearest meal.** The reference times are 8:00, 12:00 and 19:00, on the phone's clock. That gives breakfast before 10:00, lunch from 10:00 to 15:29, and dinner from 15:30. The app always opens on the current date, so at 00:30 it shows the new day's breakfast; yesterday is one tap away.
+- **Nearest meal.** The reference times are the usual hours of the settings, 8:00, 12:00 and 19:00 to begin with, on the phone's clock. That gives breakfast before 10:00, lunch from 10:00 to 15:29, and dinner from 15:30. The app always opens on the current date, so at 00:30 it shows the new day's breakfast; yesterday is one tap away.
+- **Usual hours.** They decide which meal opens, the "vers 12:00" hint and the one-tap times. The usual hour is stored with the meal when something is noted, so changing it later does not move past meals.
+- **Meals usually skipped.** The box is already ticked. Nothing is stored for it, but as soon as something else is noted that day, the meal counts as skipped in the timeline and in the exports (today, only once its usual hour has passed). A day without any entry stays empty: the app was probably not used. Turning the habit on or off applies from today; past days keep what was usual then.
 - **Coming back to the app.** A phone can keep an installed app in memory for days. If the date has changed, or after 30 minutes in the background, it returns to today and the nearest meal.
 - **No save button.** Changes save on their own and "Enregistré" appears. Opening a meal without changing anything saves nothing.
 - **Forgotten meals are fine.** No field is required and there are no reminders or warnings. Any past day can be filled in later. Future days are disabled.
@@ -107,6 +110,7 @@ At the very end of the page, on a dark background: everything noted on the selec
 
 - **Login:** email, then the 6-digit code.
 - **Export:** a small panel with three choices, Markdown (for an LLM), CSV and JSON.
+- **Settings, "Mes habitudes":** for each meal, its usual hour and a "Sauté d'habitude" switch. See below.
 - **Settings:** language, reload the cache (as in domotic-center), log out.
 - **Settings, for administrators only:** "Personnes autorisées", the list of allowed addresses, with a field to add one and a bin icon to remove one. The two administrators appear in the list but can't be removed there.
 
@@ -172,7 +176,8 @@ server/
   routes.ts             API and static files
   export.ts             Markdown, CSV, JSON
 shared/
-  meals.ts              types, starting values, validation, nearest meal
+  meals.ts              types, starting values, validation
+  habits.ts             usual hours, meals usually skipped, nearest meal
   events.ts             symptoms and stools, chronological order
   days.ts               days, weeks and months
   api.ts                types shared by the server and the app
@@ -262,6 +267,7 @@ CREATE TABLE users (
   id            INTEGER PRIMARY KEY,
   email         TEXT NOT NULL UNIQUE,
   lang          TEXT NOT NULL CHECK (lang IN ('fr','en')),
+  habits        TEXT,                   -- JSON: usual hours and skipped meals, NULL until they are set (schema version 7)
   created_at    TEXT NOT NULL,
   last_login_at TEXT NOT NULL
 ) STRICT;
@@ -281,7 +287,8 @@ CREATE TABLE meals (
   feeling_note      TEXT NOT NULL DEFAULT '',
   external_sickness INTEGER NOT NULL DEFAULT 0 CHECK (external_sickness IN (0,1)),
   sleep_hours       REAL NOT NULL DEFAULT 0 CHECK (sleep_hours BETWEEN 0 AND 24),
-  time              TEXT,               -- 'HH:MM', NULL until the user sets it (added in schema version 2)
+  skipped           INTEGER CHECK (skipped IN (0,1)), -- NULL until the user says it (schema version 7)
+  time              TEXT,               -- 'HH:MM' (added in schema version 2)
   time_prefilled    INTEGER NOT NULL DEFAULT 0 CHECK (time_prefilled IN (0,1)), -- 1 when the app filled in the time (schema version 4)
   created_at        TEXT NOT NULL,
   updated_at        TEXT NOT NULL,
@@ -320,13 +327,13 @@ Answers keep the domotic-center shape: `{ "ok": true, … }` or `{ "ok": false, 
 |---|---|
 | `POST /api/auth/request` | `{ email, lang }`: sends the code |
 | `POST /api/auth/verify` | `{ email, code, lang }`: returns the token, creates the account if needed |
-| `GET /api/auth/me` | Email, language, and whether the user is an administrator |
-| `PATCH /api/me` | `{ lang }`: changes the language |
+| `GET /api/auth/me` | Email, language, habits, and whether the user is an administrator |
+| `PATCH /api/me` | `{ lang?, habits? }`: changes the language, the habits, or both |
 | `GET /api/meals?from=…&to=…` | Meals, symptoms and stools between two dates |
 | `PATCH /api/meals/:day/:slot` | Saves the fields that changed, or removes the meal if everything is back to its starting value |
 | `PUT /api/events/:id` | Records a symptom or a stool, or corrects it. Its day can't change |
 | `DELETE /api/events/:id` | Deletes it |
-| `GET /api/export?format=md\|csv\|json&today=…` | All of the user's data, dated with the user's own day |
+| `GET /api/export?format=md\|csv\|json&today=…&time=…` | All of the user's data, dated with the user's own day and time |
 | `GET /api/allowed-emails` | Administrators: the list |
 | `POST /api/allowed-emails` | Administrators: `{ email }`, adds an address |
 | `DELETE /api/allowed-emails/:email` | Administrators: removes an address |
@@ -375,10 +382,12 @@ The button downloads the whole history. On phones that support it, the share she
 
 Every format uses the same field names. The Markdown and JSON explanations include two points an LLM would otherwise get wrong:
 
-- A missing meal means "not noted", not "skipped".
+- A missing meal means "not noted", not "skipped". A skipped meal is there, with `skipped` set to `true`.
 - Sleep is prefilled (8 h at breakfast, 0 otherwise), so an 8 may simply not have been changed.
 
-Every format also gives a `time` and a `time_set_by_user`. When the user has not set a time, `time` is the usual one (08:00, 12:00 or 19:00) and `time_set_by_user` is `false`. A snack, a symptom or a stool gets the time at which it was noted, also with `false`, or an empty `time` for a snack if that is unknown. The fields it does not ask for are empty.
+Every format also gives a `time` and a `time_set_by_user`. When the user has not set a time, `time` is the usual one (from the settings, otherwise 08:00, 12:00 or 19:00) and `time_set_by_user` is `false`. A snack, a symptom or a stool gets the time at which it was noted, also with `false`, or an empty `time` for a snack if that is unknown. The fields it does not ask for are empty.
+
+A skipped meal has no time. `skipped_set_by_user` is `true` when the user ticked or unticked the box, and `false` when it comes from the settings.
 
 Symptoms and stools have their own fields: `symptom`, `intensity`, `stool_type` and `stool_note`. In Markdown and CSV they are placed among the meals, in JSON they have their own lists.
 

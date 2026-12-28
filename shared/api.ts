@@ -1,5 +1,7 @@
 // What the server and the app say to each other.
 
+import type { Habits } from "./habits.ts";
+
 export const LANGS = ["fr", "en"] as const;
 export type Lang = (typeof LANGS)[number];
 
@@ -32,6 +34,7 @@ export type ErrorCode =
 export interface User {
   email: string;
   lang: Lang;
+  habits: Habits;
   admin: boolean;
 }
 

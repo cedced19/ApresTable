@@ -34,6 +34,7 @@ import reload from "./icons/reload.svg";
 import savedOnPhone from "./icons/saved-on-phone.svg";
 import settings from "./icons/settings.svg";
 import sickness from "./icons/sickness.svg";
+import skipped from "./icons/skipped.svg";
 import sleep from "./icons/sleep.svg";
 import snack from "./icons/snack.svg";
 import stool1 from "./icons/stool-1.svg";
@@ -62,7 +63,7 @@ import trash from "./icons/trash.svg";
 const SOURCES = {
   breakfast, calendar, check, chevronDown, chevronLeft, chevronRight, clock, close, dinner, edit, export: exportIcon, exportCsv,
   exportJson, exportMarkdown, face1, face2, face3, face4, face5, feeling, food, language, lock, logout, lunch, mail,
-  minus, people, plus, reload, savedOnPhone, settings, sickness, sleep, snack, stool,
+  minus, people, plus, reload, savedOnPhone, settings, sickness, skipped, sleep, snack, stool,
   symptoms, timeline, trash,
   // One per symptom and per stool type, named after the value they stand for.
   "stool-1": stool1,

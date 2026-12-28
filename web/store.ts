@@ -4,6 +4,7 @@
 
 import { addDays, monthGrid } from "../shared/days.ts";
 import type { DayEvent } from "../shared/events.ts";
+import type { Habits } from "../shared/habits.ts";
 import { emptyMeal, isEmpty, isSnack, type Meal, type MealContent, type MealPatch, type Slot, type SnackSlot } from "../shared/meals.ts";
 import { ApiError, getNoted, patchMeal, removeEvent, saveEvent, Unreachable } from "./api.ts";
 
@@ -30,6 +31,7 @@ const UNSENT: (keyof Stored)[] = ["pending", "pendingEvents"];
 
 export class Store {
   status: Status = "idle";
+  habits: Habits;
   /** Called after every change. */
   onChange = () => {};
 
@@ -49,7 +51,8 @@ export class Store {
   #onStorage = () => this.#forget();
 
   /** Each account has its own data, in case several people share a device. */
-  constructor(email: string) {
+  constructor(email: string, habits: Habits) {
+    this.habits = habits;
     this.#prefix = `aprestable.${email}.`;
     if (this.hasPending()) this.status = "local";
     window.addEventListener("storage", this.#onStorage); // changed by another tab

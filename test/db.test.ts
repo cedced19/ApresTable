@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { Database } from "../server/db.ts";
 import type { DayEvent } from "../shared/events.ts";
+import { DEFAULT_HABITS, setUsuallySkipped } from "../shared/habits.ts";
 import type { Slot } from "../shared/meals.ts";
 
 function withUsers() {
@@ -27,7 +28,7 @@ test("a meal starts from its default values and changes add up", () => {
   const { db, ana } = withUsers();
   assert.deepEqual(db.saveMeal(ana.id, "2026-12-28", "breakfast", { food: "café" }), {
     day: "2026-12-28", slot: "breakfast", food: "café", feeling: null, feeling_note: "",
-    external_sickness: false, sleep_hours: 8, time: null, time_prefilled: false,
+    external_sickness: false, sleep_hours: 8, skipped: null, time: null, time_prefilled: false,
   });
   db.saveMeal(ana.id, "2026-12-28", "breakfast", { feeling: 4, sleep_hours: 6.5 });
   const [meal] = db.meals(ana.id, "2026-12-28", "2026-12-28");
@@ -43,6 +44,25 @@ test("the time is only stored when the user sets it", () => {
   assert.equal(save({ time: "12:00" })?.time, "12:00");
   assert.equal(save({ feeling: 3 })?.time, "12:00");
   assert.equal(save({ time: null })?.time, null);
+});
+
+test("a skipped meal is kept, and can be taken back", () => {
+  const { db, ana } = withUsers();
+  const save = (patch: object) => db.saveMeal(ana.id, "2026-12-28", "lunch", patch);
+  assert.equal(save({ skipped: true })?.skipped, true);
+  assert.equal(save({ feeling: 3 })?.skipped, true);
+  assert.equal(save({ skipped: false, feeling: null })?.skipped, false);
+  assert.equal(save({ skipped: null }), null);
+});
+
+test("each account has its own habits", () => {
+  const { db, ana } = withUsers();
+  assert.deepEqual(ana.habits, DEFAULT_HABITS);
+  const habits = { ...DEFAULT_HABITS, lunch: { ...setUsuallySkipped(DEFAULT_HABITS.lunch, true, "2026-12-28"), time: "13:15" } };
+  db.setHabits(ana.id, habits);
+  assert.deepEqual(db.findUser("ana@example.com")?.habits, habits);
+  assert.deepEqual(db.logIn("ana@example.com", "fr").habits, habits);
+  assert.deepEqual(db.findUser("bob@example.com")?.habits, DEFAULT_HABITS);
 });
 
 test("a time filled in by the app is remembered as such, and is not an answer", () => {
@@ -79,8 +99,9 @@ test("a database made by the first version keeps its meals", () => {
       const db = new Database(path);
       assert.deepEqual(db.allMeals(1), [{
         day: "2026-12-28", slot: "breakfast", food: "café", feeling: 4, feeling_note: "bien",
-        external_sickness: false, sleep_hours: 7.5, time: null, time_prefilled: false,
+        external_sickness: false, sleep_hours: 7.5, skipped: null, time: null, time_prefilled: false,
       }]);
+      assert.deepEqual(db.findUser("ana@example.com")?.habits, DEFAULT_HABITS);
       db.saveMeal(1, "2026-12-28", "snack-a", { food: "pomme" });
       db.saveMeal(1, "2026-12-28", "snack-a", { food: "" });
       db.close();

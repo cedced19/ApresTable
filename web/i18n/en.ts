@@ -38,6 +38,8 @@ export const en: Messages = {
   snackHint: "An apple, a yoghurt…",
   food: "What I eat",
   foodHint: "Salmon pasta, salad, a coffee…",
+  skip: "I skipped this meal",
+  skipped: "skipped",
   since: "Since the last meal",
   sameDay: (meal) => `${meal}:`,
   dayBefore: (meal) => `${meal} the day before:`,
@@ -80,6 +82,8 @@ export const en: Messages = {
 
   // timeline
   timeline: "Timeline of the day",
+  mealSkipped: "Meal skipped",
+  mealUsuallySkipped: "Meal skipped, as usual",
   nothingNoted: "Nothing noted for this day.",
   felt: (feeling) => `${feeling} since the last meal`,
   colon: ": ",
@@ -107,6 +111,12 @@ export const en: Messages = {
   // settings
   settings: "Settings",
   close: "Close",
+  habits: "My habits",
+  habitsIntro: "Used to open the right meal and to prefill it. Past days do not change.",
+  usualTime: "Time",
+  usualTimeOf: (meal) => `${meal}: usual time`,
+  usuallySkipped: "Usually skipped",
+  usuallySkip: (meal) => `${meal}: usually skipped`,
   language: "Language",
   people: "Allowed people",
   peopleIntro: "They can create an account. Their data stays private.",

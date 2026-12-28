@@ -1,5 +1,7 @@
 import { EXPORT_FORMATS, LANGS, type AllowedEmails, type ExportFormat, type Lang, type User } from "../shared/api.ts";
-import { localDay } from "../shared/days.ts";
+import { localDay, localTime } from "../shared/days.ts";
+import { isUsuallySkipped, setUsuallySkipped, type Habit, type Habits } from "../shared/habits.ts";
+import { SLOTS, type MealSlot } from "../shared/meals.ts";
 import { allow, disallow, getAllowed, getExport } from "./api.ts";
 import { fill, h, openPanel } from "./dom.ts";
 import { lang, t } from "./i18n/index.ts";
@@ -33,12 +35,13 @@ export function openExport(store: Store) {
   });
 
   async function run(format: ExportFormat) {
+    const now = new Date();
     buttons.forEach((button) => (button.disabled = true));
     say("");
     try {
       await store.flush();
       if (store.hasPending()) say(t.exportUnsent, true);
-      else await deliver(await getExport(format, localDay(new Date())));
+      else await deliver(await getExport(format, localDay(now), localTime(now)));
     } catch (error) {
       say(errorText(error), true);
     } finally {
@@ -71,10 +74,11 @@ interface SettingsOptions {
   user: User;
   store: Store;
   onLang: (lang: Lang) => void;
+  onHabits: (habits: Habits) => void;
   onLogOut: () => void;
 }
 
-export function openSettings({ user, store, onLang, onLogOut }: SettingsOptions) {
+export function openSettings({ user, store, onLang, onHabits, onLogOut }: SettingsOptions) {
   const { element: status, say } = statusLine();
 
   const languages = h("div", { class: "choices" }, ...LANGS.map((each) =>
@@ -107,6 +111,7 @@ export function openSettings({ user, store, onLang, onLogOut }: SettingsOptions)
   const panel = openPanel(
     t.settings, t.close, icon("close"),
     h("p", { class: "account" }, user.email),
+    habitsSection(store.habits, onHabits),
     h("h3", { class: "heading" }, icon("language"), t.language),
     languages,
     user.admin && peopleSection(),
@@ -118,6 +123,45 @@ export function openSettings({ user, store, onLang, onLogOut }: SettingsOptions)
 
 function action(name: IconName, label: string, onclick: () => void) {
   return h("button", { type: "button", class: "row action", onclick }, icon(name), h("span", { class: "grow" }, label));
+}
+
+/** One line per meal: its usual time, and whether it is usually skipped. */
+function habitsSection(habits: Habits, onHabits: (habits: Habits) => void): HTMLElement {
+  const today = localDay(new Date());
+  const change = (slot: MealSlot, habit: Habit) => {
+    habits = { ...habits, [slot]: habit };
+    onHabits(habits);
+  };
+
+  const rows = SLOTS.map((slot) => {
+    const time = h("input", {
+      type: "time", value: habits[slot].time, required: true, "aria-label": t.usualTimeOf(t.slots[slot]),
+      oninput: () => {
+        if (time.value) change(slot, { ...habits[slot], time: time.value });
+      },
+      onblur: () => {
+        time.value = habits[slot].time; // there is always one
+      },
+    });
+    const skip = h("button", {
+      type: "button", role: "switch", class: "habit-skip", "aria-label": t.usuallySkip(t.slots[slot]),
+      "aria-checked": String(isUsuallySkipped(habits[slot], today)),
+      onclick: () => {
+        change(slot, setUsuallySkipped(habits[slot], !isUsuallySkipped(habits[slot], today), today));
+        skip.setAttribute("aria-checked", String(isUsuallySkipped(habits[slot], today)));
+      },
+    }, h("span", { class: "switch" }));
+    return h("div", { class: "habit" }, icon(slot), h("strong", {}, t.slots[slot]), h("span", { class: "time-field set" }, time), skip);
+  });
+
+  return h(
+    "section", {},
+    h("h3", { class: "heading" }, icon("clock"), t.habits),
+    h("p", {}, t.habitsIntro),
+    h("div", { class: "habits" },
+      h("div", { class: "habit titles", "aria-hidden": "true" }, h("span"), h("span"), h("span", {}, t.usualTime), h("span", {}, t.usuallySkipped)),
+      ...rows),
+  );
 }
 
 /** Only shown to administrators. The server checks it as well. */

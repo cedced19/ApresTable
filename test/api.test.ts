@@ -8,6 +8,7 @@ import { after, before, test } from "node:test";
 import { Auth } from "../server/auth.ts";
 import { Database } from "../server/db.ts";
 import { createApp } from "../server/routes.ts";
+import { DEFAULT_HABITS } from "../shared/habits.ts";
 
 const ADMIN = "admin@example.com";
 const folder = mkdtempSync(join(tmpdir(), "aprestable-"));
@@ -63,7 +64,7 @@ async function logIn(email: string, lang = "fr"): Promise<string> {
 test("the whole login, with the first language remembered", async () => {
   const token = await logIn("  Admin@Example.com ", "fr");
   assert.deepEqual((await call("GET", "/api/auth/me", token)).data, {
-    ok: true, user: { email: ADMIN, lang: "fr", admin: true },
+    ok: true, user: { email: ADMIN, lang: "fr", habits: DEFAULT_HABITS, admin: true },
   });
   await logIn(ADMIN, "en");
   assert.equal(codes.get(ADMIN)!.lang, "fr", "the email uses the saved language");
@@ -71,6 +72,15 @@ test("the whole login, with the first language remembered", async () => {
   assert.equal((await call("PATCH", "/api/me", token, { lang: "en" })).data.user.lang, "en");
   assert.equal((await call("GET", "/api/auth/me", token)).data.user.lang, "en");
   assert.equal((await call("PATCH", "/api/me", token, { lang: "de" })).status, 400);
+  const habits = { ...DEFAULT_HABITS, dinner: { time: "20:30", skipped: [["2026-12-01", null]] } };
+  const { user } = (await call("PATCH", "/api/me", token, { habits })).data;
+  assert.deepEqual([user.lang, user.habits], ["en", habits], "the habits change without the language");
+  assert.deepEqual((await call("PATCH", "/api/me", token, { lang: "fr" })).data.user.habits, habits);
+  for (const wrong of [{}, { habits: null }, { lang: null }, { habits: { ...habits, brunch: habits.dinner } }, { lang: "en", habits: {} }]) {
+    assert.equal((await call("PATCH", "/api/me", token, wrong)).status, 400, JSON.stringify(wrong));
+  }
+  const { data } = await call("GET", "/api/auth/me", token);
+  assert.deepEqual([data.user.lang, data.user.habits], ["fr", habits]);
 });
 
 test("asking for a code says nothing about who is allowed", async () => {
@@ -185,6 +195,7 @@ test("invalid data is refused", async () => {
     assert.equal((await call("GET", "/api/meals" + query, token)).status, 400, query);
   }
   assert.equal((await call("GET", "/api/export?format=xml&today=2026-12-28", token)).status, 400);
+  assert.equal((await call("GET", "/api/export?format=csv&today=2026-12-28&time=25:00", token)).status, 400);
   assert.equal((await call("PATCH", "/api/me", token, { padding: "x".repeat(70_000) })).status, 413);
   assert.equal((await call("GET", "/api/nothing", token)).status, 404);
 

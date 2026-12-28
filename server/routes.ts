@@ -6,8 +6,9 @@ import {
   isEmail, isExportFormat, isLang, normalizeEmail,
   type AllowedEmails, type ErrorCode, type User,
 } from "../shared/api.ts";
-import { addDays, isDay } from "../shared/days.ts";
+import { addDays, isDay, isTime } from "../shared/days.ts";
 import { isEventId, parseEvent } from "../shared/events.ts";
+import { parseHabits } from "../shared/habits.ts";
 import { isSlot, parsePatch } from "../shared/meals.ts";
 import { AuthError, type Auth } from "./auth.ts";
 import type { Database, UserRow } from "./db.ts";
@@ -69,7 +70,7 @@ export function createApp(options: AppOptions) {
   const { db, auth, admins } = options;
   const files = loadFiles(options.dist);
   const isAdmin = (email: string) => admins.includes(email);
-  const describe = ({ email, lang }: UserRow): User => ({ email, lang, admin: isAdmin(email) });
+  const describe = ({ email, lang, habits }: UserRow): User => ({ email, lang, habits, admin: isAdmin(email) });
 
   /**
    * The logged-in user. The address is checked against the list every time, so
@@ -113,10 +114,13 @@ export function createApp(options: AppOptions) {
 
       case "PATCH me": {
         const user = authorize(req);
-        const { lang } = await readJson(req);
-        if (!isLang(lang)) throw new HttpError("bad_request");
-        db.setLang(user.id, lang);
-        return send(res, { user: describe({ ...user, lang }) });
+        const body = await readJson(req);
+        const lang = body.lang === undefined ? user.lang : body.lang;
+        const habits = body.habits === undefined ? user.habits : parseHabits(body.habits);
+        if ((body.lang === undefined && body.habits === undefined) || !isLang(lang) || !habits) throw new HttpError("bad_request");
+        if (body.lang !== undefined) db.setLang(user.id, lang);
+        if (body.habits !== undefined) db.setHabits(user.id, habits);
+        return send(res, { user: describe({ ...user, lang, habits }) });
       }
 
       case "GET meals": {
@@ -151,9 +155,13 @@ export function createApp(options: AppOptions) {
       case "GET export": {
         const user = authorize(req);
         const format = url.searchParams.get("format");
-        const today = url.searchParams.get("today"); // the user's own date
-        if (!isExportFormat(format) || !isDay(today)) throw new HttpError("bad_request");
-        const body = exportDiary(format, { meals: db.allMeals(user.id), events: db.allEvents(user.id) }, user.lang, today);
+        // The user's own date and time.
+        const today = url.searchParams.get("today");
+        const time = url.searchParams.get("time") ?? "00:00";
+        if (!isExportFormat(format) || !isDay(today) || !isTime(time)) throw new HttpError("bad_request");
+        const body = exportDiary(
+          format, { meals: db.allMeals(user.id), events: db.allEvents(user.id), habits: user.habits }, user.lang, today, time,
+        );
         res.writeHead(200, {
           ...SECURITY_HEADERS,
           "Content-Type": EXPORT_TYPES[format],

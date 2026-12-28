@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addDays, addMonths, isDay, localDay, monthGrid, weekOf } from "../shared/days.ts";
-import { emptyMeal, isEmpty, isSlot, MAX_TEXT, newSnack, nearestSlot, parsePatch, previousMeal } from "../shared/meals.ts";
+import { DEFAULT_HABITS, nearestSlot } from "../shared/habits.ts";
+import { emptyMeal, isEmpty, isSlot, MAX_TEXT, newSnack, parsePatch, previousMeal } from "../shared/meals.ts";
 
 test("the nearest meal changes at 10:00 and 15:30", () => {
-  const at = (hours: number, minutes: number) => nearestSlot(new Date(2026, 11, 28, hours, minutes));
+  const at = (hours: number, minutes: number) => nearestSlot(new Date(2026, 11, 28, hours, minutes), DEFAULT_HABITS);
   assert.equal(at(0, 30), "breakfast");
   assert.equal(at(8, 0), "breakfast");
   assert.equal(at(9, 59), "breakfast");
@@ -66,6 +67,8 @@ test("sleep starts at 8 hours for breakfast and 0 for the others", () => {
   assert.ok(!isEmpty("breakfast", { ...emptyMeal("breakfast"), sleep_hours: 0 }));
   assert.ok(!isEmpty("lunch", { ...emptyMeal("lunch"), external_sickness: true }));
   assert.ok(!isEmpty("lunch", { ...emptyMeal("lunch"), time: "12:00" }), "a time equal to the usual one is still an answer");
+  assert.ok(!isEmpty("lunch", { ...emptyMeal("lunch"), skipped: true }));
+  assert.ok(!isEmpty("lunch", { ...emptyMeal("lunch"), skipped: false }), "eaten although usually skipped is an answer");
   assert.ok(isEmpty("snack-1", { ...emptyMeal("snack-1"), time: "16:12", time_prefilled: true }));
 });
 
@@ -77,13 +80,13 @@ test("a slot is one of the three meals or an identified snack", () => {
 test("changes sent by a client are checked field by field", () => {
   for (const good of [
     { food: "pâtes" }, { feeling: 1 }, { feeling: null }, { external_sickness: false },
-    { sleep_hours: 7.5 }, { sleep_hours: 24 }, { time: "00:00" }, { time: "23:59" }, { time: null }, { time: "16:12", time_prefilled: true }, { food: "x".repeat(MAX_TEXT), feeling: 5 },
+    { sleep_hours: 7.5 }, { sleep_hours: 24 }, { time: "00:00" }, { time: "23:59" }, { time: null }, { skipped: true }, { skipped: false }, { skipped: null }, { time: "16:12", time_prefilled: true }, { food: "x".repeat(MAX_TEXT), feeling: 5 },
   ]) assert.ok(parsePatch(good), JSON.stringify(good).slice(0, 60));
 
   for (const wrong of [
     null, [], "food", {}, { food: 3 }, { food: "x".repeat(MAX_TEXT + 1) }, { feeling: 0 }, { feeling: 6 },
     { feeling: 2.5 }, { feeling: "3" }, { external_sickness: 1 }, { sleep_hours: -0.5 }, { sleep_hours: 24.5 },
-    { sleep_hours: 7.3 }, { sleep_hours: "8" }, { time: "24:00" }, { time: "12:60" }, { time: "8:00" }, { time: "" }, { time: 12 }, { time_prefilled: 1 }, { user_id: 2 }, { food: "ok", day: "2026-12-28" },
+    { sleep_hours: 7.3 }, { sleep_hours: "8" }, { time: "24:00" }, { time: "12:60" }, { time: "8:00" }, { time: "" }, { time: 12 }, { time_prefilled: 1 }, { skipped: 1 }, { skipped: "true" }, { user_id: 2 }, { food: "ok", day: "2026-12-28" },
     JSON.parse('{"__proto__": {"food": "x"}}'), { toString: "x" },
   ]) assert.equal(parsePatch(wrong), null, JSON.stringify(wrong)?.slice(0, 60));
 });

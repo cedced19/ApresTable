@@ -41,6 +41,8 @@ export const fr = {
   snackHint: "Une pomme, un yaourt…",
   food: "Ce que je mange",
   foodHint: "Pâtes au saumon, salade, un café…",
+  skip: "J'ai sauté ce repas",
+  skipped: "sauté",
   since: "Depuis le dernier repas",
   sameDay: (meal: string) => `${meal} :`,
   dayBefore: (meal: string) => `${meal} de la veille :`,
@@ -83,6 +85,8 @@ export const fr = {
 
   // timeline
   timeline: "Chronologie du jour",
+  mealSkipped: "Repas sauté",
+  mealUsuallySkipped: "Repas sauté, comme d'habitude",
   nothingNoted: "Rien de noté pour ce jour.",
   felt: (feeling: string) => `${feeling} depuis le dernier repas`,
   colon: " : ",
@@ -110,6 +114,12 @@ export const fr = {
   // settings
   settings: "Réglages",
   close: "Fermer",
+  habits: "Mes habitudes",
+  habitsIntro: "Sert à ouvrir le bon repas et à le préremplir. Les jours passés ne changent pas.",
+  usualTime: "Heure",
+  usualTimeOf: (meal: string) => `${meal} : heure habituelle`,
+  usuallySkipped: "Sauté d'habitude",
+  usuallySkip: (meal: string) => `${meal} : sauté d'habitude`,
   language: "Langue",
   people: "Personnes autorisées",
   peopleIntro: "Elles peuvent créer un compte. Leurs données restent privées.",

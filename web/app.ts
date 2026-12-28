@@ -1,6 +1,7 @@
 import type { Lang, User } from "../shared/api.ts";
 import { localDay } from "../shared/days.ts";
-import { ApiError, getUser, hasToken, saveLang, setToken, Unreachable, whenUnauthorized } from "./api.ts";
+import { DEFAULT_HABITS, type Habits } from "../shared/habits.ts";
+import { ApiError, getUser, hasToken, saveProfile, setToken, Unreachable, whenUnauthorized } from "./api.ts";
 import { DayScreen, placeNow, type Place } from "./day.ts";
 import { guessLang, lang, t, useLang } from "./i18n/index.ts";
 import { loginScreen } from "./login.ts";
@@ -8,8 +9,9 @@ import { openExport, openSettings } from "./settings.ts";
 import { Store } from "./store.ts";
 
 const USER_KEY = "aprestable.user";
-/** A language chosen while offline, to be sent later. */
+/** Settings that the server has not received yet, for example those changed offline. */
 const LANG_KEY = "aprestable.lang-to-send";
+const HABITS_KEY = "aprestable.habits-to-send";
 const AWAY_LIMIT = 30 * 60_000;
 
 let user: User | null = null;
@@ -36,6 +38,7 @@ function showLogin(notice = "") {
   setToken(null);
   rememberUser(null);
   localStorage.removeItem(LANG_KEY);
+  localStorage.removeItem(HABITS_KEY);
   show(loginScreen(notice, (token, loggedIn) => {
     setToken(token);
     openApp(loggedIn);
@@ -52,7 +55,7 @@ function logOut() {
 function openApp(next: User) {
   rememberUser(next);
   useLang(next.lang);
-  store = new Store(next.email);
+  store = new Store(next.email, next.habits);
   showDay();
   void store.flush();
 }
@@ -60,7 +63,7 @@ function openApp(next: User) {
 function showDay(place?: Place) {
   screen = new DayScreen(store!, {
     openExport: () => openExport(store!),
-    openSettings: () => openSettings({ user: user!, store: store!, onLang: changeLang, onLogOut: logOut }),
+    openSettings: () => openSettings({ user: user!, store: store!, onLang: changeLang, onHabits: changeHabits, onLogOut: logOut }),
   }, place);
   show(screen.root);
 }
@@ -71,28 +74,55 @@ function changeLang(next: Lang) {
   void refreshUser();
 }
 
-function applyUser(next: User) {
-  const changed = next.lang !== lang;
-  rememberUser(next);
-  if (!changed) return;
-  useLang(next.lang);
-  showDay(screen?.place);
+function changeHabits(next: Habits) {
+  localStorage.setItem(HABITS_KEY, JSON.stringify(next));
+  applyUser({ ...user!, habits: next });
+  void refreshUser();
 }
+
+function applyUser(next: User) {
+  const newLang = next.lang !== lang;
+  const newHabits = JSON.stringify(next.habits) !== JSON.stringify(user?.habits);
+  rememberUser(next);
+  store!.habits = next.habits;
+  if (newLang) {
+    useLang(next.lang);
+    showDay(screen?.place);
+  } else if (newHabits) screen!.goTo(screen!.place); // keeps the settings open
+}
+
+function waitingSettings(): Parameters<typeof saveProfile>[0] {
+  const newLang = localStorage.getItem(LANG_KEY) as Lang | null;
+  const newHabits = localStorage.getItem(HABITS_KEY);
+  return { ...(newLang && { lang: newLang }), ...(newHabits && { habits: JSON.parse(newHabits) as Habits }) };
+}
+
+let refreshing = false;
 
 /** Checks the session, and picks up what changed on another device. */
 async function refreshUser() {
-  if (!user) return;
+  if (!user || refreshing) return; // the one in progress also sends what is changed meanwhile
+  refreshing = true;
   try {
-    const waiting = localStorage.getItem(LANG_KEY) as Lang | null;
-    if (waiting) {
-      await saveLang(waiting);
-      if (localStorage.getItem(LANG_KEY) === waiting) localStorage.removeItem(LANG_KEY);
+    for (;;) {
+      const waiting = waitingSettings();
+      if (waiting.lang || waiting.habits) {
+        await saveProfile(waiting);
+        const later = waitingSettings();
+        if (later.lang === waiting.lang) localStorage.removeItem(LANG_KEY);
+        if (JSON.stringify(later.habits) === JSON.stringify(waiting.habits)) localStorage.removeItem(HABITS_KEY);
+        continue;
+      }
+      const fresh = await getUser();
+      if (localStorage.getItem(LANG_KEY) || localStorage.getItem(HABITS_KEY)) continue;
+      if (user?.email === fresh.email) applyUser(fresh);
+      break;
     }
-    const fresh = await getUser();
-    if (user?.email === fresh.email && !localStorage.getItem(LANG_KEY)) applyUser(fresh);
   } catch (error) {
     // Offline: keep going with what is on the device.
     if (!(error instanceof Unreachable || error instanceof ApiError)) throw error;
+  } finally {
+    refreshing = false;
   }
 }
 
@@ -118,7 +148,7 @@ document.addEventListener("visibilitychange", () => {
   const today = localDay(new Date());
   if (screen && (today !== shownDay || Date.now() - hiddenAt > AWAY_LIMIT)) {
     document.querySelectorAll("dialog").forEach((panel) => panel.remove());
-    screen.goTo(placeNow());
+    screen.goTo(placeNow(store!.habits));
   }
   shownDay = today;
   synchronize();
@@ -149,7 +179,7 @@ function start() {
   const saved = localStorage.getItem(USER_KEY);
   if (hasToken() && saved) {
     // Open at once with what is on the device, then check the session.
-    openApp(JSON.parse(saved));
+    openApp({ habits: DEFAULT_HABITS, ...JSON.parse(saved) }); // an older version did not save habits
     void refreshUser();
   } else {
     useLang(guessLang());

@@ -1,4 +1,6 @@
+import { localDay, localTime } from "../shared/days.ts";
 import { chronological, isEvent, type DayEvent, type Entry } from "../shared/events.ts";
+import { isSkipped, usualSkips } from "../shared/habits.ts";
 import { isSnack, SLOTS, USUAL_TIME, type Meal } from "../shared/meals.ts";
 import { fill, h } from "./dom.ts";
 import { intensityLevel, openStools, openSymptoms, symptomIcon, symptomName } from "./events.ts";
@@ -8,22 +10,24 @@ import type { Store } from "./store.ts";
 
 const shown = new WeakMap<HTMLElement, string>();
 
-/** Everything noted on a day, in the order it happened. */
+/** Everything noted on a day, in the order it happened, with the meals usually skipped. */
 export function showTimeline(container: HTMLElement, store: Store, day: string) {
   const meals = [...SLOTS, ...store.snacks(day)]
     .map((slot) => ({ slot, ...store.get(day, slot) }))
     .filter(({ noted }) => noted)
     .map(({ slot, content }): Meal => ({ day, slot, ...content }));
-  const entries = chronological<Entry>([...meals, ...store.events(day)]);
+  const noted: Entry[] = [...meals, ...store.events(day)];
+  const now = new Date();
+  const entries = chronological([...noted, ...usualSkips(store.habits, noted, localDay(now), localTime(now))]);
   // Left alone when nothing changed: a deletion may be waiting for its second tap.
-  const content = JSON.stringify([day, entries]);
+  const content = JSON.stringify([day, entries, store.habits]);
   if (shown.get(container) === content) return;
   shown.set(container, content);
   fill(
     container,
     h("h2", { class: "heading" }, icon("timeline"), t.timeline),
     entries.length > 0
-      ? h("ol", {}, ...entries.map((entry) => (isEvent(entry) ? eventItem(entry, store) : mealItem(entry))))
+      ? h("ol", {}, ...entries.map((entry) => (isEvent(entry) ? eventItem(entry, store) : mealItem(entry, isSkipped(store.habits, entry)))))
       : h("p", {}, t.nothingNoted),
   );
 }
@@ -39,12 +43,14 @@ function fact(name: IconName, text: string, kind = "") {
   return h("p", { class: `fact ${kind}` }, icon(name), h("span", {}, text));
 }
 
-function mealItem({ slot, time, food, feeling, feeling_note, external_sickness, sleep_hours }: Meal) {
-  const when = time !== null ? shortTime(time) : isSnack(slot) ? "?" : t.aroundTime(shortTime(USUAL_TIME[slot]));
+function mealItem({ slot, time, time_prefilled, food, feeling, feeling_note, external_sickness, sleep_hours, skipped: said }: Meal, skipped: boolean) {
+  const about = !isSnack(slot) && (time === null || time_prefilled);
+  const when = about ? t.aroundTime(shortTime(time ?? USUAL_TIME[slot])) : time !== null ? shortTime(time) : "?";
   const felt = [feeling !== null && t.felt(t.feelings[feeling]), feeling_note.trim()].filter(Boolean).join(t.colon);
   return item(
-    time !== null ? "meal" : "meal about", when, isSnack(slot) ? "snack" : slot,
+    `meal${about ? " about" : ""}${skipped ? " skipped" : ""}`, when, isSnack(slot) ? "snack" : slot,
     h("h3", {}, isSnack(slot) ? t.snack : t.slots[slot]),
+    skipped && fact("skipped", said === null ? t.mealUsuallySkipped : t.mealSkipped),
     food.trim() !== "" && h("p", { class: "eaten" }, food.trim()),
     felt !== "" && fact(feeling ? `face${feeling}` : "feeling", felt, feeling ? `feeling-${feeling}` : ""),
     external_sickness && fact("sickness", t.sickness),

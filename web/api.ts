@@ -77,7 +77,7 @@ export const requestCode = (email: string, lang: Lang) =>
 export const verifyCode = (email: string, code: string, lang: Lang) =>
   call<{ token: string; user: User }>("POST", "auth/verify", { email, code, lang });
 export const getUser = async () => (await call<{ user: User }>("GET", "auth/me")).user;
-export const saveLang = (lang: Lang) => call("PATCH", "me", { lang });
+export const saveProfile = (changes: Partial<Pick<User, "lang" | "habits">>) => call("PATCH", "me", changes);
 
 /** Everything noted between two days. */
 export const getNoted = (from: string, to: string) =>
@@ -92,8 +92,8 @@ export const allow = (email: string) => call<AllowedEmails>("POST", "allowed-ema
 export const disallow = (email: string) =>
   call<AllowedEmails>("DELETE", `allowed-emails/${encodeURIComponent(email)}`);
 
-export async function getExport(format: ExportFormat, today: string): Promise<File> {
-  const response = await send("GET", `export?format=${format}&today=${today}`);
+export async function getExport(format: ExportFormat, today: string, time: string): Promise<File> {
+  const response = await send("GET", `export?format=${format}&today=${today}&time=${time}`);
   if (!response.headers.has("content-disposition")) throw new Unreachable(); // not from our server
   let blob: Blob;
   try {

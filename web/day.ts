@@ -1,8 +1,9 @@
 // The main screen: the calendar, one meal to fill in, and the timeline of the day.
 
 import { addDays, addMonths, localDay, localTime, monthOf } from "../shared/days.ts";
+import { isSkipped, isUsuallySkipped, nearestSlot, shiftTime, type Habits } from "../shared/habits.ts";
 import {
-  isSnack, MAX_SLEEP, MAX_TEXT, nearestSlot, newSnack, previousMeal, SLEEP_STEP, SLOTS, USUAL_TIME,
+  isSnack, MAX_SLEEP, MAX_TEXT, newSnack, previousMeal, SLEEP_STEP, SLOTS, USUAL_TIME,
   type Feeling, type MealContent, type MealPatch, type MealSlot, type Slot,
 } from "../shared/meals.ts";
 import { monthView, weekStrip } from "./calendar.ts";
@@ -16,11 +17,12 @@ import { showTimeline } from "./timeline.ts";
 const FEELINGS: Feeling[] = [5, 4, 3, 2, 1]; // green to red
 const MAX_LOADING = 3000;
 /** One-tap times. Any other time can be picked in the field next to them. */
-const TIME_CHOICES: Record<MealSlot | "snack", string[]> = {
-  breakfast: ["07:00", "07:30", "08:00", "08:30", "09:00"],
-  lunch: ["11:30", "12:00", "12:30", "13:00", "13:30"],
-  dinner: ["18:30", "19:00", "19:30", "20:00", "20:30"],
-  snack: ["10:00", "15:00", "16:00", "17:00", "22:00"],
+const SNACK_TIMES = ["10:00", "15:00", "16:00", "17:00", "22:00"];
+/** For a meal, in minutes from its usual time. */
+const AROUND: Record<MealSlot, number[]> = {
+  breakfast: [-60, -30, 0, 30, 60],
+  lunch: [-30, 0, 30, 60, 90],
+  dinner: [-30, 0, 30, 60, 90],
 };
 
 export interface Place {
@@ -28,9 +30,9 @@ export interface Place {
   slot: Slot;
 }
 
-export function placeNow(): Place {
+export function placeNow(habits: Habits): Place {
   const now = new Date();
-  return { day: localDay(now), slot: nearestSlot(now) };
+  return { day: localDay(now), slot: nearestSlot(now, habits) };
 }
 
 export class DayScreen {
@@ -59,7 +61,7 @@ export class DayScreen {
   #status = h("p", { class: "status", role: "status" });
   #timeline = h("section", { class: "timeline" });
 
-  constructor(store: Store, actions: { openExport: () => void; openSettings: () => void }, place = placeNow()) {
+  constructor(store: Store, actions: { openExport: () => void; openSettings: () => void }, place = placeNow(store.habits)) {
     this.#store = store;
     this.#actions = actions;
     this.place = place;
@@ -146,20 +148,21 @@ export class DayScreen {
 
     const options = {
       store: this.#store, today, selected: day,
-      onPick: (picked: string) => this.goTo({ day: picked, slot: picked === today ? nearestSlot(new Date()) : this.#lastMeal }),
+      onPick: (picked: string) => this.goTo({ day: picked, slot: picked === today ? nearestSlot(new Date(), this.#store.habits) : this.#lastMeal }),
     };
     fill(this.#calendar, this.#month ? monthView(this.#month, options) : weekStrip(options));
 
     fill(this.#tabs, ...SLOTS.map((each) => {
-      const { noted } = this.#store.get(day, each);
+      const { noted, content } = this.#store.get(day, each);
+      const skipped = isSkipped(this.#store.habits, { day, slot: each, ...content });
       return h(
         "button",
         {
           type: "button", "data-key": each, "aria-pressed": String(each === slot),
-          "aria-label": noted ? `${t.slots[each]}, ${t.noted}` : t.slots[each],
+          "aria-label": [t.slots[each], skipped ? t.skipped : noted && t.noted].filter(Boolean).join(", "),
           onclick: () => this.goTo({ day, slot: each }),
         },
-        icon(each), h("span", {}, t.slots[each]), noted && h("span", { class: "tick" }, icon("check")),
+        icon(each), h("span", {}, t.slots[each]), (skipped || noted) && h("span", { class: "tick" }, icon(skipped ? "skipped" : "check")),
       );
     }));
 
@@ -199,7 +202,7 @@ export class DayScreen {
         "div",
         { class: "title" },
         h("h1", {}, title),
-        day !== today && roundButton("calendar", t.backToToday, "today", () => this.goTo(placeNow())),
+        day !== today && roundButton("calendar", t.backToToday, "today", () => this.goTo(placeNow(this.#store.habits))),
         roundButton("export", t.export, "export", this.#actions.openExport),
         roundButton("settings", t.settings, "settings", this.#actions.openSettings),
       ),
@@ -255,19 +258,53 @@ interface MealForm {
 /** For a snack, only what was eaten and when: the next meal asks how it went. */
 function mealForm(store: Store, { day, slot }: Place, time: string | null, onRemove: () => void): MealForm {
   const snack = isSnack(slot);
-  const edit = (patch: MealPatch) => store.edit(day, slot, patch);
   const current = () => store.get(day, slot).content;
 
-  // The time filled in by the app, saved along with the food. Kept here as well,
-  // in case the food is erased and typed again. Dropped once the user decides.
-  let prefilled = time ?? (current().time_prefilled ? current().time : null);
+  // The time filled in by the app, saved along with the first thing noted.
+  // For a snack it is kept here as well, in case the food is erased and typed
+  // again, and dropped once the user decides.
+  let snackTime = time ?? (current().time_prefilled ? current().time : null);
+  const prefilled = (): string | null => {
+    if (snack) return snackTime;
+    const { content, noted } = store.get(day, slot);
+    if (content.time_prefilled) return content.time;
+    // Meals noted before the habits existed keep the time they were given then.
+    return noted && content.time === null ? USUAL_TIME[slot] : store.habits[slot].time;
+  };
+  const edit = (patch: MealPatch) => {
+    const suggested = current().time === null ? prefilled() : null;
+    store.edit(day, slot, { ...(suggested !== null && { time: suggested, time_prefilled: true }), ...patch });
+  };
   const setTime = (chosen: string | null) => {
-    prefilled = null;
-    edit({ time: chosen, time_prefilled: false });
+    snackTime = null;
+    const back = chosen === null ? (snack ? null : store.habits[slot].time) : null;
+    store.edit(day, slot, { time: chosen ?? back, time_prefilled: back !== null });
   };
 
-  const food = textArea("food", snack ? t.snackHint : t.foodHint, (text) =>
-    edit({ food: text, ...(prefilled !== null && current().time === null && { time: prefilled, time_prefilled: true }) }));
+  const food = textArea("food", snack ? t.snackHint : t.foodHint, (text) => edit({ food: text }));
+
+  const skipped = () => isSkipped(store.habits, { day, slot, ...current() });
+  /** What skipping has erased, in case it was a mistake. */
+  let erased: MealPatch = {};
+  const skip = h(
+    "button",
+    {
+      type: "button", role: "checkbox", class: "skip", "data-key": "skip",
+      onclick: () => {
+        if (snack) return;
+        const usual = isUsuallySkipped(store.habits[slot], day);
+        if (skipped()) {
+          edit({ ...erased, skipped: usual ? false : null });
+          food.focus();
+        } else {
+          const { food: eaten, time: at, time_prefilled } = current();
+          erased = { food: eaten, time: at, time_prefilled };
+          edit({ skipped: usual ? null : true, food: "", time: store.habits[slot].time, time_prefilled: true });
+        }
+      },
+    },
+    h("span", { class: "box" }, icon("check")), t.skip,
+  );
   const note = textArea("note", t.note, (text) => edit({ feeling_note: text }));
   note.setAttribute("aria-label", t.note);
 
@@ -300,16 +337,15 @@ function mealForm(store: Store, { day, slot }: Place, time: string | null, onRem
   const less = sleepButton("minus", t.lessSleep, -SLEEP_STEP);
   const more = sleepButton("plus", t.moreSleep, SLEEP_STEP);
 
-  // Without a time, the field shows the usual one as a hint: "vers 12:00".
   const timeInput = h("input", {
     type: "time", "aria-label": snack ? t.snackTime : t.time,
     oninput: () => setTime(timeInput.value || null),
   });
   const clearTime = roundButton("close", t.clearTime, "clear-time", () => setTime(null));
   const timeField = h(
-    "span", { class: "time-field", "data-hint": snack ? t.unknownTime : t.aroundTime(shortTime(USUAL_TIME[slot])) }, timeInput, clearTime,
+    "span", { class: "time-field" }, timeInput, clearTime,
   );
-  const choices = TIME_CHOICES[snack ? "snack" : slot];
+  const choices = snack ? SNACK_TIMES : AROUND[slot].map((minutes) => shiftTime(store.habits[slot].time, minutes));
   const isChosen = (choice: string) => current().time === choice && !current().time_prefilled;
   const times = choices.map((choice) =>
     h(
@@ -317,6 +353,13 @@ function mealForm(store: Store, { day, slot }: Place, time: string | null, onRem
       { type: "button", class: "time", onclick: () => setTime(isChosen(choice) ? null : choice) },
       shortTime(choice),
     ),
+  );
+
+  const timeCard = h(
+    "section",
+    { class: "card" },
+    h("div", { class: "row" }, icon("clock"), h("span", { class: "grow" }, snack ? t.snackTime : t.time), timeField),
+    h("div", { class: "times", role: "group", "aria-label": snack ? t.snackTime : t.time }, ...times),
   );
 
   const element = h(
@@ -328,6 +371,7 @@ function mealForm(store: Store, { day, slot }: Place, time: string | null, onRem
       h("div", { class: "heading" }, h("label", { class: "heading grow", for: "food" }, icon(snack ? "snack" : "food"), t.food),
         snack && roundButton("trash", t.removeSnack, "remove", onRemove)),
       food,
+      !snack && skip,
     ),
     !snack && h(
       "section",
@@ -343,18 +387,15 @@ function mealForm(store: Store, { day, slot }: Place, time: string | null, onRem
       sickness,
       h("div", { class: "row", role: "group", "aria-label": t.sleep }, icon("sleep"), h("span", { class: "grow" }, t.sleep), less, hours, more),
     ),
-    h(
-      "section",
-      { class: "card" },
-      h("div", { class: "row" }, icon("clock"), h("span", { class: "grow" }, snack ? t.snackTime : t.time), timeField),
-      h("div", { class: "times", role: "group", "aria-label": snack ? t.snackTime : t.time }, ...times),
-    ),
+    timeCard,
   );
 
   return {
     element,
     update() {
       const content = current();
+      food.hidden = timeCard.hidden = skipped();
+      skip.setAttribute("aria-checked", String(skipped()));
       setText(food, content.food);
       setText(note, content.feeling_note);
       faces.forEach((button, i) => button.setAttribute("aria-pressed", String(FEELINGS[i] === content.feeling)));
@@ -363,14 +404,20 @@ function mealForm(store: Store, { day, slot }: Place, time: string | null, onRem
       less.disabled = content.sleep_hours <= 0;
       more.disabled = content.sleep_hours >= MAX_SLEEP;
 
-      const shown = content.time ?? prefilled;
+      // The time of a meal is only shown as a hint until the user sets it: "vers 12:00".
+      const approximate = prefilled();
+      const shown = snack ? (content.time ?? approximate) : content.time_prefilled ? null : content.time;
+      timeField.dataset.hint = snack || approximate === null ? t.unknownTime : t.aroundTime(shortTime(approximate));
       if (timeInput.value !== (shown ?? "")) timeInput.value = shown ?? "";
       timeField.classList.toggle("set", shown !== null);
       clearTime.hidden = shown === null;
       times.forEach((button, i) => button.setAttribute("aria-pressed", String(isChosen(choices[i]!))));
 
       if (snack) return;
-      const before = previousMeal(day, slot);
+      // The last meal that was not skipped, up to the day before.
+      const isSkippedAt = (at: { day: string; slot: MealSlot }) => isSkipped(store.habits, { ...at, ...store.get(at.day, at.slot).content });
+      let before = previousMeal(day, slot);
+      while (isSkippedAt(before) && previousMeal(before.day, before.slot).day >= addDays(day, -1)) before = previousMeal(before.day, before.slot);
       const eaten = store.get(before.day, before.slot).content.food.trim();
       reminder.hidden = eaten === "";
       const name = t.slots[before.slot];

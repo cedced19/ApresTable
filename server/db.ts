@@ -5,12 +5,14 @@ import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Lang } from "../shared/api.ts";
 import type { DayEvent, StoolType } from "../shared/events.ts";
+import { DEFAULT_HABITS, type Habits } from "../shared/habits.ts";
 import { emptyMeal, isEmpty, type Feeling, type Meal, type MealPatch, type Slot } from "../shared/meals.ts";
 
 export interface UserRow {
   id: number;
   email: string;
   lang: Lang;
+  habits: Habits;
 }
 
 /** One entry per schema version. Never edit an entry already deployed: add one. */
@@ -92,9 +94,14 @@ const MIGRATIONS = [
   `,
   // Until then, their time was always the one at which they were noted.
   `ALTER TABLE events ADD COLUMN time_prefilled INTEGER NOT NULL DEFAULT 1 CHECK (time_prefilled IN (0,1));`,
+  // Skipped meals, NULL as long as the user has not said. Habits are JSON, NULL until they are set.
+  `
+  ALTER TABLE meals ADD COLUMN skipped INTEGER CHECK (skipped IN (0,1));
+  ALTER TABLE users ADD COLUMN habits TEXT;
+  `,
 ];
 
-const MEAL_COLUMNS = "day, slot, food, feeling, feeling_note, external_sickness, sleep_hours, time, time_prefilled";
+const MEAL_COLUMNS = "day, slot, food, feeling, feeling_note, external_sickness, sleep_hours, skipped, time, time_prefilled";
 // The three meals in the order they are eaten, then snacks by time.
 const MEAL_ORDER =
   "day, CASE slot WHEN 'breakfast' THEN 1 WHEN 'lunch' THEN 2 WHEN 'dinner' THEN 3 ELSE 4 END, time IS NULL, time, slot";
@@ -125,7 +132,8 @@ export class Database {
   // --- users ---
 
   findUser(email: string): UserRow | undefined {
-    return this.#db.prepare("SELECT id, email, lang FROM users WHERE email = ?").get(email) as UserRow | undefined;
+    const row = this.#db.prepare("SELECT id, email, lang, habits FROM users WHERE email = ?").get(email);
+    return row && ({ ...row, habits: row.habits === null ? DEFAULT_HABITS : JSON.parse(row.habits as string) } as UserRow);
   }
 
   /** Creates the account at the first login. Later logins keep the saved language. */
@@ -142,6 +150,10 @@ export class Database {
 
   setLang(userId: number, lang: Lang) {
     this.#db.prepare("UPDATE users SET lang = ? WHERE id = ?").run(lang, userId);
+  }
+
+  setHabits(userId: number, habits: Habits) {
+    this.#db.prepare("UPDATE users SET habits = ? WHERE id = ?").run(JSON.stringify(habits), userId);
   }
 
   // --- allowed addresses ---
@@ -195,16 +207,16 @@ export class Database {
     const now = new Date().toISOString();
     this.#db
       .prepare(
-        `INSERT INTO meals (user_id, ${MEAL_COLUMNS}, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO meals (user_id, ${MEAL_COLUMNS}, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (user_id, day, slot) DO UPDATE SET
            food = excluded.food, feeling = excluded.feeling, feeling_note = excluded.feeling_note,
            external_sickness = excluded.external_sickness, sleep_hours = excluded.sleep_hours,
-           time = excluded.time, time_prefilled = excluded.time_prefilled,
+           skipped = excluded.skipped, time = excluded.time, time_prefilled = excluded.time_prefilled,
            updated_at = excluded.updated_at`,
       )
       .run(
         userId, day, slot, meal.food, meal.feeling, meal.feeling_note,
-        meal.external_sickness ? 1 : 0, meal.sleep_hours, meal.time, meal.time_prefilled ? 1 : 0, now, now,
+        meal.external_sickness ? 1 : 0, meal.sleep_hours, meal.skipped === null ? null : Number(meal.skipped), meal.time, meal.time_prefilled ? 1 : 0, now, now,
       );
     return meal;
   }
@@ -267,6 +279,7 @@ function toMeal(row: Record<string, unknown>): Meal {
     feeling_note: row.feeling_note as string,
     external_sickness: row.external_sickness === 1,
     sleep_hours: row.sleep_hours as number,
+    skipped: row.skipped === null ? null : row.skipped === 1,
     time: row.time as string | null,
     time_prefilled: row.time_prefilled === 1,
   };

@@ -134,6 +134,11 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
 .form .card { display: grid; gap: 12px; }
 #food { min-height: 84px; }
 #note { min-height: 48px; }
+.skip { display: flex; align-items: center; gap: 10px; justify-self: start; min-height: 44px; margin: -6px 0; padding-right: 8px; font-size: 15px; }
+.box { display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--main); border-radius: 8px; color: transparent; }
+.box .icon { width: 18px; height: 18px; stroke-width: 3; }
+[aria-checked="true"] > .box { background: var(--main); color: var(--white); }
+[aria-checked="true"].skip { font-weight: 600; }
 .reminder {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
   font-size: 14px; color: var(--muted); overflow-wrap: anywhere;
@@ -231,6 +236,8 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
 [data-level="2"] { --level: var(--feeling-3); }
 [data-level="3"] { --level: var(--feeling-2); }
 [data-level="4"] { --level: var(--feeling-1); }
+.skipped .node { background: none; color: #cfe8ee; box-shadow: inset 0 0 0 2px #cfe8ee; }
+.entry.skipped::before { top: 38px; }
 .timeline .round { color: #cfe8ee; }
 .timeline .round .icon { width: 20px; height: 20px; }
 .confirm { align-self: start; min-height: 44px; padding: 0 14px; border-radius: 22px; background: var(--white); color: var(--feeling-1); font-size: 14px; font-weight: 650; }
@@ -289,6 +296,15 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
 .people small { color: var(--muted); }
 .add { display: flex; align-items: center; gap: 10px; }
 .row.action { border-top: 1px solid var(--soft); }
+
+/* --- habits --- */
+
+.habits { display: grid; gap: 6px; }
+.habit { display: grid; grid-template-columns: 24px minmax(0, 1fr) 96px 76px; align-items: center; gap: 8px; min-height: 48px; }
+.habit > .icon { color: var(--main); }
+.habit.titles { min-height: 0; font-size: 13px; line-height: 1.2; text-align: center; color: var(--muted); }
+.habit .time-field.set input { width: 96px; padding: 0 6px; }
+.habit-skip { display: grid; place-items: center; min-height: 44px; }
 
 /* --- symptoms and stools --- */
 
