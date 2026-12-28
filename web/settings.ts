@@ -1,6 +1,6 @@
 import { EXPORT_FORMATS, LANGS, type AllowedEmails, type ExportFormat, type Lang, type User } from "../shared/api.ts";
 import { localDay, localTime } from "../shared/days.ts";
-import { isUsuallySkipped, setUsuallySkipped, type Habit, type Habits } from "../shared/habits.ts";
+import { isUsuallySkipped, setUsuallySkipped, wantsReminder, type Habit, type Habits } from "../shared/habits.ts";
 import { SLOTS, type MealSlot } from "../shared/meals.ts";
 import { allow, disallow, getAllowed, getExport } from "./api.ts";
 import { fill, h, openPanel } from "./dom.ts";
@@ -187,18 +187,17 @@ function remindersSection(email: string, store: Store, onHabits: (habits: Habits
     meals.hidden = state !== "on";
     fill(meals, ...SLOTS.map((slot) => {
       const habit = store.habits[slot];
-      const skipped = isUsuallySkipped(habit, today);
-      const remind = !skipped && habit.remind !== false;
+      const remind = wantsReminder(habit, today);
       return h(
         "button",
         {
-          type: "button", class: "choice", "data-key": slot, "aria-pressed": String(remind), disabled: skipped,
+          type: "button", class: "choice", "data-key": slot, "aria-pressed": String(remind),
           onclick: () => {
             onHabits({ ...store.habits, [slot]: { ...habit, remind: !remind } });
             update();
           },
         },
-        icon(slot), h("strong", {}, t.slots[slot]), h("span", {}, skipped ? t.skipped : shortTime(habit.time)),
+        icon(slot), h("strong", {}, t.slots[slot]), h("span", {}, shortTime(habit.time)),
       );
     }));
     if (problems[state]) say(problems[state]);

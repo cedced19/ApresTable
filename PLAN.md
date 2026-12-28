@@ -405,7 +405,7 @@ A notification at the usual hour of a meal, through Web Push. It works with the 
 
 - **Two settings.** The switch belongs to the device, because each browser gives its own permission. The choice of meals and their hours belong to the account, so they are the same everywhere.
 - **When.** The server looks every minute, on the clock of each device. The device gives its time zone, and updates it when the app is opened, so reminders follow a trip or a clock change.
-- **When not.** Nothing is sent if the meal is already noted or usually skipped, or if the person is no longer allowed. After a restart or a failure, a reminder can be up to 10 minutes late, never more. A phone that is off keeps it for an hour.
+- **When not.** Nothing is sent if the meal is already noted, or if the person is no longer allowed. A meal usually skipped has no reminder to begin with, but its button can be turned on. After a restart or a failure, a reminder can be up to 10 minutes late, never more. A phone that is off keeps it for an hour.
 - **Tapping it** opens the app on that meal, offline too.
 - **Turning it on** sends a first notification. If it does not go through, the switch stays off and says why. Google can take a few seconds to know a new browser, so it is tried again for 10 seconds.
 - **Logging out** removes the device. A browser that no longer accepts notifications is removed at the next reminder.

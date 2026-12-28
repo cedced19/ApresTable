@@ -3,7 +3,7 @@
 import { setTimeout } from "node:timers/promises";
 import type { Lang, Notice } from "../shared/api.ts";
 import { addDays } from "../shared/days.ts";
-import { isUsuallySkipped, toMinutes } from "../shared/habits.ts";
+import { toMinutes, wantsReminder } from "../shared/habits.ts";
 import { isAfterMidnight, SLOTS, type MealSlot } from "../shared/meals.ts";
 import type { Database, DeviceRow } from "./db.ts";
 import type { Push, Subscription } from "./push.ts";
@@ -101,9 +101,9 @@ export class Reminders {
       const habit = user.habits[slot];
       const late = toMinutes(clock.time) - toMinutes(habit.time);
       const due = `${clock.day} ${habit.time}`;
-      if (habit.remind === false || late < 0 || late > MAX_MINUTES_LATE || due <= device.reminded_at) continue;
+      if (late < 0 || late > MAX_MINUTES_LATE || due <= device.reminded_at) continue;
       const day = isAfterMidnight(slot, habit.time) ? addDays(clock.day, -1) : clock.day;
-      if (isUsuallySkipped(habit, day) || this.#db.hasMeal(user.id, day, slot)) continue;
+      if (!wantsReminder(habit, day) || this.#db.hasMeal(user.id, day, slot)) continue;
 
       const { meals, meal } = TEXTS[user.lang];
       const notice: Notice = { title: meals[slot], body: meal, tag: "meal", day, slot };

@@ -10,7 +10,7 @@ export interface Habit {
   time: string;
   /** When the meal is usually skipped: first day, and first day it no longer is, or null if it still is. */
   skipped: [from: string, until: string | null][];
-  /** Only there if the user has chosen: without it, there is a reminder on the devices where they are on. */
+  /** Only there if the user has chosen: see wantsReminder(). */
   remind?: boolean;
 }
 export type Habits = Record<MealSlot, Habit>;
@@ -41,6 +41,11 @@ export function parseHabits(value: unknown): Habits | null {
 
 export function isUsuallySkipped(habit: Habit, day: string): boolean {
   return habit.skipped.some(([from, until]) => day >= from && (until === null || day < until));
+}
+
+/** Unless the user has chosen, there is a reminder for the meals that are not usually skipped. */
+export function wantsReminder(habit: Habit, day: string): boolean {
+  return habit.remind ?? !isUsuallySkipped(habit, day);
 }
 
 /** Starts or ends a period today, so that past days keep what was usual then. */

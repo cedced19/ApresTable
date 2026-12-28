@@ -50,6 +50,11 @@ test("the hours, the meals and the skipped ones of the user are followed", async
   assert.deepEqual(await at("2026-12-28T06:15"), ["phone 2026-12-28 breakfast"]);
   assert.deepEqual(await at("2026-12-28T11:00"), [], "usually skipped");
   assert.deepEqual(await at("2026-12-28T19:30"), [], "not wanted");
+
+  const { db, ana, at: later } = setUp({ ...DEFAULT_HABITS, breakfast: { time: "08:00", skipped: [["2026-12-01", null]], remind: true } });
+  assert.deepEqual(await later("2026-12-28T07:00"), ["phone 2026-12-28 breakfast"], "usually skipped, but wanted");
+  db.saveMeal(ana.id, "2026-12-29", "breakfast", { skipped: true });
+  assert.deepEqual(await later("2026-12-29T07:00"), [], "already said to be skipped");
 });
 
 test("nothing for a meal already noted", async () => {
