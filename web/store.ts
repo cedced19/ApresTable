@@ -21,7 +21,7 @@ type Key = `${string}/${Slot}`;
 interface Stored {
   meals: Record<Key, MealContent>;
   pending: Record<Key, MealPatch>;
-  /** Symptoms, stools and medication, by id. */
+  /** Symptoms, stools, medication and physical activity, by id. */
   events: Record<string, DayEvent>;
   /** Those to save, and null for those to delete. */
   pendingEvents: Record<string, DayEvent | null>;
@@ -134,17 +134,23 @@ export class Store {
 
   /** Every medication noted on this device. */
   pastMedication(): { day: string; name: string }[] {
-    const pending = this.#read("pendingEvents");
-    const received = Object.values(this.#read("events")).filter(({ id }) => !(id in pending));
-    return [...received, ...Object.values(pending)].flatMap((event) =>
-      event?.kind === "medication" ? [{ day: event.day, name: event.medication }] : []);
+    return this.#allEvents().flatMap((event) => (event.kind === "medication" ? [{ day: event.day, name: event.medication }] : []));
   }
 
-  /** The symptoms, stools and medication of a day, in no particular order. */
+  /** Every physical activity noted on this device. */
+  pastActivities(): { day: string; name: string }[] {
+    return this.#allEvents().flatMap((event) => (event.kind === "activity" ? [{ day: event.day, name: event.activity }] : []));
+  }
+
+  /** The symptoms, stools, medication and physical activity of a day, in no particular order. */
   events(day: string): DayEvent[] {
+    return this.#allEvents().filter((event) => event.day === day);
+  }
+
+  #allEvents(): DayEvent[] {
     const pending = this.#read("pendingEvents");
-    const received = Object.values(this.#read("events")).filter((event) => event.day === day && !(event.id in pending));
-    return [...received, ...Object.values(pending).filter((event) => event?.day === day)] as DayEvent[];
+    const received = Object.values(this.#read("events")).filter(({ id }) => !(id in pending));
+    return [...received, ...Object.values(pending).filter((event) => event !== null)];
   }
 
   /** Records new ones, or corrects one that has the same id. */

@@ -1,6 +1,15 @@
 // The build puts the content of each SVG file here, so that icons take the
 // colour of the text around them. To change an icon, edit its file.
 
+import activityCycling from "./icons/activity-cycling.svg";
+import activityHiking from "./icons/activity-hiking.svg";
+import activityRacketSport from "./icons/activity-racket-sport.svg";
+import activityRunning from "./icons/activity-running.svg";
+import activityStrength from "./icons/activity-strength.svg";
+import activitySwimming from "./icons/activity-swimming.svg";
+import activityTeamSport from "./icons/activity-team-sport.svg";
+import activityWalking from "./icons/activity-walking.svg";
+import activityYoga from "./icons/activity-yoga.svg";
 import bell from "./icons/bell.svg";
 import breakfast from "./icons/breakfast.svg";
 import calendar from "./icons/calendar.svg";
@@ -39,6 +48,7 @@ import skipped from "./icons/skipped.svg";
 import sleep from "./icons/sleep.svg";
 import snack from "./icons/snack.svg";
 import medication from "./icons/medication.svg";
+import sport from "./icons/sport.svg";
 import suggestions from "./icons/suggestions.svg";
 import stool1 from "./icons/stool-1.svg";
 import stool2 from "./icons/stool-2.svg";
@@ -66,9 +76,18 @@ import trash from "./icons/trash.svg";
 const SOURCES = {
   bell, breakfast, calendar, check, chevronDown, chevronLeft, chevronRight, clock, close, dinner, edit, export: exportIcon, exportCsv,
   exportJson, exportMarkdown, face1, face2, face3, face4, face5, feeling, food, language, lock, logout, lunch, mail,
-  medication, minus, people, suggestions, plus, reload, savedOnPhone, settings, sickness, skipped, sleep, snack, stool,
+  medication, minus, people, suggestions, plus, reload, savedOnPhone, settings, sickness, skipped, sleep, snack, sport, stool,
   symptoms, timeline, trash,
-  // One per symptom and per stool type, named after the value they stand for.
+  // One per activity, symptom and stool type, named after the value they stand for.
+  "activity-cycling": activityCycling,
+  "activity-hiking": activityHiking,
+  "activity-racket_sport": activityRacketSport,
+  "activity-running": activityRunning,
+  "activity-strength": activityStrength,
+  "activity-swimming": activitySwimming,
+  "activity-team_sport": activityTeamSport,
+  "activity-walking": activityWalking,
+  "activity-yoga": activityYoga,
   "stool-1": stool1,
   "stool-2": stool2,
   "stool-3": stool3,

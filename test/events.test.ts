@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chronological, isEventId, newEventId, parseEvent, SYMPTOMS, type DayEvent, type Entry } from "../shared/events.ts";
+import { ACTIVITIES, chronological, isEventId, newEventId, parseEvent, SYMPTOMS, type DayEvent, type Entry } from "../shared/events.ts";
 import { emptyMeal, type Slot } from "../shared/meals.ts";
 
 const DAY = "2026-12-28";
@@ -9,7 +9,11 @@ const stool = { kind: "stool", day: DAY, time: "09:05", time_prefilled: true, st
 
 const medication = { kind: "medication", day: DAY, time: "10:00", time_prefilled: true, medication: "Paracétamol 1 g" };
 
-test("complete symptoms, stools and medication are accepted", () => {
+const activity = { kind: "activity", day: DAY, time: "18:00", time_prefilled: true, activity: "walking", duration_minutes: 45 };
+
+test("complete events of each kind are accepted", () => {
+  for (const each of [...ACTIVITIES, "Jardinage"]) assert.deepEqual(parseEvent("s", { ...activity, activity: each }), { id: "s", ...activity, activity: each });
+  for (const duration_minutes of [null, 1, 999]) assert.ok(parseEvent("s", { ...activity, duration_minutes }));
   assert.deepEqual(parseEvent("m", medication), { id: "m", ...medication });
   assert.ok(parseEvent("m", { ...medication, medication: "x".repeat(100) }));
   for (const each of SYMPTOMS) assert.deepEqual(parseEvent("a-1", { ...symptom, symptom: each }), { id: "a-1", ...symptom, symptom: each });
@@ -29,6 +33,8 @@ test("incomplete or invalid ones are refused", () => {
     { ...stool, stool_type: 0 }, { ...stool, stool_type: 8 }, { ...stool, stool_note: undefined }, { ...stool, stool_note: "x".repeat(4001) },
     { ...stool, user_id: 2 },
     { ...medication, medication: " " }, { ...medication, medication: "x".repeat(101) }, { ...medication, medication: null }, { ...medication, intensity: 3 }, { ...symptom, medication: "x" },
+    { ...activity, activity: "" }, { ...activity, activity: "x".repeat(61) }, { ...activity, duration_minutes: undefined }, { ...activity, duration_minutes: 0 },
+    { ...activity, duration_minutes: 1000 }, { ...activity, duration_minutes: 1.5 }, { ...activity, duration_minutes: "45" }, { ...activity, intensity: 3 }, { ...medication, duration_minutes: 5 },
   ]) assert.equal(parseEvent("a", bad), null, JSON.stringify(bad).slice(0, 90));
   for (const id of ["", "A", "a/b", "x".repeat(41), undefined]) assert.equal(parseEvent(id, symptom), null);
 });

@@ -19,6 +19,8 @@
   --stool-pale: #f6ecdf;
   --medication: #5b3a9e;
   --medication-pale: #f0ebfa;
+  --sport: #1b7340;
+  --sport-pale: #e4f5ea;
   --radius: 20px;
 }
 
@@ -123,14 +125,15 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
 .snack span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
 .snack[aria-pressed="true"] { background: var(--main); color: var(--white); }
 .add-snack { flex: 1 0 auto; border: 1.5px dashed #7fb6c4; }
-.record { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.record { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .record button {
-  display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 60px; padding: 6px 2px;
-  border-radius: 16px; font-size: 14px; font-weight: 600;
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 6px 4px;
+  border-radius: 16px; font-size: 15px; font-weight: 600;
 }
 .record .symptoms { background: var(--symptom-pale); color: var(--symptom); box-shadow: inset 0 0 0 1.5px #f3c9b1; }
 .record .stool { background: var(--stool-pale); color: var(--stool); box-shadow: inset 0 0 0 1.5px #dfc9ab; }
 .record .medication { background: var(--medication-pale); color: var(--medication); box-shadow: inset 0 0 0 1.5px #d2c5ee; }
+.record .sport { background: var(--sport-pale); color: var(--sport); box-shadow: inset 0 0 0 1.5px #b3dcc1; }
 
 .form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; transition: opacity 0.15s; }
 .form[inert] { opacity: 0.5; }
@@ -228,6 +231,7 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
 .symptom .node { background: var(--symptom-pale); color: var(--symptom); }
 .stool .node { background: var(--stool-pale); color: var(--stool); }
 .medication .node { background: var(--medication-pale); color: var(--medication); }
+.activity .node { background: var(--sport-pale); color: var(--sport); }
 .entry .grow { display: grid; gap: 3px; padding-top: 8px; font-size: 15px; overflow-wrap: anywhere; }
 .entry h3 { font-size: 16px; line-height: 1.35; font-weight: 650; }
 .eaten { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; overflow: hidden; white-space: pre-line; }
@@ -314,6 +318,14 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
 .add { display: flex; align-items: center; gap: 10px; }
 .row.action { border-top: 1px solid var(--soft); }
 
+/* --- export --- */
+
+.period .times { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.dates > div { display: grid; gap: 4px; }
+.dates > div > :first-child { font-size: 14px; color: var(--muted); }
+.dates .time-field input, .dates .time-field.set input { width: 100%; padding: 0 6px; }
+
 /* --- habits --- */
 
 .habits { display: grid; gap: 6px; }
@@ -327,7 +339,7 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
 
 .reminders .choice { padding: 10px 4px; }
 
-/* --- symptoms and stools --- */
+/* --- symptoms, stools, medication and physical activity --- */
 
 .picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 6px; align-items: start; }
 .pick { display: grid; justify-items: center; gap: 5px; font-size: 13px; line-height: 1.25; font-weight: 550; overflow-wrap: anywhere; }
@@ -336,15 +348,20 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
 .pick[aria-pressed="true"] { font-weight: 700; }
 .picks.symptom { --front: var(--symptom); --back: var(--symptom-pale); }
 .picks.stool { --front: var(--stool); --back: var(--stool-pale); }
+.names.medication { --front: var(--medication); --back: var(--medication-pale); }
+.sport:is(.picks, .names) { --front: var(--sport); --back: var(--sport-pale); }
 .names { display: flex; flex-wrap: wrap; gap: 8px; }
 .name {
   display: flex; align-items: center; gap: 6px; max-width: 100%; min-height: 44px; padding: 6px 16px;
-  border-radius: 22px; background: var(--medication-pale); color: var(--medication); font-weight: 600; text-align: left;
+  border-radius: 22px; background: var(--back); color: var(--front); font-weight: 600; text-align: left;
 }
 .name span { overflow-wrap: anywhere; min-width: 0; }
 .name .icon { width: 18px; height: 18px; stroke-width: 3; margin-left: -4px; }
 .name[aria-pressed="false"] .icon { display: none; }
-.name[aria-pressed="true"] { background: var(--medication); color: var(--white); }
+.name[aria-pressed="true"] { background: var(--front); color: var(--white); }
+.duration input { width: 64px; min-height: 44px; padding: 0 6px; text-align: center; font-variant-numeric: tabular-nums; }
+.duration :is(small, .unit) { font-size: 14px; font-weight: 400; color: var(--muted); }
+.duration .time { padding: 0 2px; font-size: 14px; }
 .panel textarea { overflow: auto; }
 .scales { display: grid; gap: 14px; }
 .scales:empty { display: none; }

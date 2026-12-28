@@ -57,7 +57,7 @@ export const en: Messages = {
   aroundTime: (time) => `around ${time}`,
   clearTime: "Clear the time",
 
-  // symptoms, stools and medication
+  // symptoms, stools, medication and physical activity
   symptoms: "Symptoms",
   stools: "Stools",
   save: "Save",
@@ -85,6 +85,19 @@ export const en: Messages = {
   editMedication: "Edit the medication",
   whichMedication: "Which medication did you take?",
   medicationHint: "Name and dose, e.g. Paracetamol 1 g",
+  sport: "Exercise",
+  editSport: "Edit the activity",
+  whichActivity: "Which physical activity?",
+  activityNames: {
+    walking: "Walking", running: "Running", cycling: "Cycling", swimming: "Swimming", strength: "Weight training",
+    yoga: "Yoga, stretching", hiking: "Hiking", team_sport: "Team sport", racket_sport: "Racket sport",
+  },
+  myActivities: "My other activities",
+  otherActivity: "Other activity",
+  duration: "Duration",
+  optional: "(optional)",
+  minutes: "min",
+  durationInMinutes: "Duration in minutes",
 
   // timeline
   timeline: "Timeline of the day",
@@ -106,7 +119,15 @@ export const en: Messages = {
 
   // export
   export: "Export",
-  exportIntro: "Everything you have noted, in one file.",
+  period: "Period",
+  everything: "All",
+  lastDays: (days) => `${days} days`,
+  periodFrom: "From",
+  periodTo: "To",
+  periodStart: "The start",
+  periodEnd: "Today",
+  wrongPeriod: "Check the dates: the start has to come before the end.",
+  exportIntro: "Choose the format of the file.",
   exportFormats: {
     md: ["Markdown", "For an AI"],
     csv: ["CSV", "For a spreadsheet"],

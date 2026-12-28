@@ -82,12 +82,12 @@ test("a time filled in by the app is remembered as such, and is not an answer", 
   const { db, ana } = withUsers();
   const save = (patch: object) => db.saveMeal(ana.id, "2026-12-28", "snack-a", patch);
   save({ food: "pomme", time: "16:12", time_prefilled: true });
-  const [snack] = db.allMeals(ana.id);
+  const [snack] = db.meals(ana.id);
   assert.deepEqual([snack?.time, snack?.time_prefilled], ["16:12", true]);
   assert.equal(save({ time: "16:00", time_prefilled: false })?.time_prefilled, false);
   assert.notEqual(save({ food: "" }), null, "a time chosen by the user is kept");
   save({ time: "16:12", time_prefilled: true });
-  assert.deepEqual(db.allMeals(ana.id), []);
+  assert.deepEqual(db.meals(ana.id), []);
 });
 
 test("a database made by the first version keeps its meals", () => {
@@ -110,7 +110,7 @@ test("a database made by the first version keeps its meals", () => {
     old.close();
     for (let opening = 0; opening < 2; opening++) {
       const db = new Database(path);
-      assert.deepEqual(db.allMeals(1), [{
+      assert.deepEqual(db.meals(1), [{
         day: "2026-12-28", slot: "breakfast", food: "café", feeling: 4, feeling_note: "bien",
         external_sickness: false, sleep_hours: 7.5, skipped: null, time: null, time_prefilled: false,
       }]);
@@ -124,35 +124,39 @@ test("a database made by the first version keeps its meals", () => {
   }
 });
 
-test("the version without medication keeps its symptoms and stools", () => {
+for (const version of [8, 10]) test(`version ${version}, before new kinds of events, keeps its own`, () => {
   const folder = mkdtempSync(join(tmpdir(), "aprestable-"));
-  const path = join(folder, "v8.db");
+  const path = join(folder, "old.db");
   try {
+    const pill: DayEvent = { id: "p", kind: "medication", day: "2026-12-28", time: "15:00", time_prefilled: false, medication: "Smecta" };
     const events: DayEvent[] = [
       { id: "a", kind: "stool", day: "2026-12-27", time: "09:05", time_prefilled: true, stool_type: 7, stool_note: "remarque" },
       { id: "b", kind: "symptom", day: "2026-12-28", time: "14:10", time_prefilled: false, symptom: "nausea", intensity: 4 },
+      ...(version === 10 ? [pill] : []),
     ];
     const first = new Database(path);
     const ana = first.logIn("ana@example.com", "fr");
     for (const event of events) first.saveEvent(ana.id, event);
     first.close();
-    // Back to the table of version 8.
+    // Back to the table of that version.
+    const [column, name] = version === 10 ? ["medication TEXT,", "medication,"] : ["", ""];
     const old = new DatabaseSync(path);
     old.exec(`
       CREATE TABLE old (
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, id TEXT NOT NULL, day TEXT NOT NULL,
-        time TEXT NOT NULL, symptom TEXT, intensity INTEGER, stool_type INTEGER, stool_note TEXT, created_at TEXT NOT NULL,
+        time TEXT NOT NULL, symptom TEXT, intensity INTEGER, stool_type INTEGER, stool_note TEXT, ${column} created_at TEXT NOT NULL,
         time_prefilled INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (user_id, id)
       ) STRICT, WITHOUT ROWID;
-      INSERT INTO old SELECT user_id, id, day, time, symptom, intensity, stool_type, stool_note, created_at, time_prefilled FROM events;
+      INSERT INTO old SELECT user_id, id, day, time, symptom, intensity, stool_type, stool_note, ${name} created_at, time_prefilled FROM events;
       DROP TABLE events; ALTER TABLE old RENAME TO events; CREATE INDEX events_by_day ON events (user_id, day);
-      ALTER TABLE users DROP COLUMN suggestions;
-      PRAGMA user_version = 8;`);
+      ${version === 10 ? "" : "ALTER TABLE users DROP COLUMN suggestions;"}
+      PRAGMA user_version = ${version};`);
     old.close();
     const db = new Database(path);
-    assert.deepEqual(db.allEvents(ana.id), events);
+    assert.deepEqual(db.events(ana.id), events);
     db.saveEvent(ana.id, { id: "c", kind: "medication", day: "2026-12-29", time: "08:00", time_prefilled: true, medication: "Smecta" });
-    assert.equal(db.allEvents(ana.id).length, 3);
+    db.saveEvent(ana.id, { id: "d", kind: "activity", day: "2026-12-29", time: "09:00", time_prefilled: true, activity: "walking", duration_minutes: null });
+    assert.equal(db.events(ana.id).length, events.length + 2);
     db.close();
   } finally {
     rmSync(folder, { recursive: true });
@@ -166,13 +170,13 @@ test("a day can have several snacks, listed after the meals and by time", () => 
   save("snack-c", { food: "goûter", time: "16:00" });
   save("dinner", { food: "soupe" });
   save("snack-b", { food: "matin", time: "10:00" });
-  assert.deepEqual(db.allMeals(ana.id).map((meal) => meal.food), ["soupe", "matin", "goûter", "sans heure"]);
+  assert.deepEqual(db.meals(ana.id).map((meal) => meal.food), ["soupe", "matin", "goûter", "sans heure"]);
   assert.equal(save("snack-b", { food: "", time: null }), null);
-  assert.equal(db.allMeals(ana.id).length, 3);
+  assert.equal(db.meals(ana.id).length, 3);
   assert.throws(() => save("brunch" as Slot, { food: "x" }), /CHECK/);
 });
 
-test("symptoms, stools and medication are recorded once, can be corrected, and are private", () => {
+test("every kind of event is recorded once, can be corrected, and is private", () => {
   const { db, ana, bob } = withUsers();
   const symptom: DayEvent = { id: "b", kind: "symptom", day: "2026-12-28", time: "14:10", time_prefilled: true, symptom: "Vertiges", intensity: 4 };
   const stool: DayEvent = { id: "a", kind: "stool", day: "2026-12-28", time: "09:05", time_prefilled: true, stool_type: 7, stool_note: "" };
@@ -187,12 +191,12 @@ test("symptoms, stools and medication are recorded once, can be corrected, and a
   db.saveEvent(ana.id, softer);
   db.saveEvent(ana.id, { ...symptom, id: "a" });
   db.saveEvent(ana.id, { ...stool, id: "b" });
-  assert.deepEqual(db.allEvents(ana.id), [better, softer]);
-  assert.deepEqual(db.allEvents(bob.id), [{ ...symptom, intensity: 1 }]);
+  assert.deepEqual(db.events(ana.id), [better, softer]);
+  assert.deepEqual(db.events(bob.id), [{ ...symptom, intensity: 1 }]);
   assert.deepEqual(db.events(ana.id, "2026-12-29", "2026-12-30"), []);
   db.removeEvent(bob.id, "a");
   db.removeEvent(ana.id, "b");
-  assert.deepEqual([db.allEvents(ana.id), db.allEvents(bob.id).length], [[softer], 1]);
+  assert.deepEqual([db.events(ana.id), db.events(bob.id).length], [[softer], 1]);
   assert.throws(() => db.saveEvent(ana.id, { ...stool, id: "c", stool_type: 8 as 7 }), /CHECK/);
 
   const pill: DayEvent = { id: "m", kind: "medication", day: "2026-12-28", time: "10:00", time_prefilled: true, medication: "Smecta" };
@@ -200,9 +204,18 @@ test("symptoms, stools and medication are recorded once, can be corrected, and a
   db.saveEvent(ana.id, { ...pill, id: "a" });
   db.saveEvent(ana.id, { ...stool, id: "m" });
   db.saveEvent(ana.id, { ...symptom, id: "m" });
-  assert.deepEqual(db.allEvents(ana.id), [softer, pill], "its kind cannot change");
+  assert.deepEqual(db.events(ana.id), [softer, pill], "its kind cannot change");
   db.saveEvent(ana.id, { ...pill, time: "11:00", time_prefilled: false, medication: "Paracétamol 1 g" });
-  assert.deepEqual(db.allEvents(ana.id)[1], { ...pill, time: "11:00", time_prefilled: false, medication: "Paracétamol 1 g" });
+  assert.deepEqual(db.events(ana.id)[1], { ...pill, time: "11:00", time_prefilled: false, medication: "Paracétamol 1 g" });
+
+  const walk: DayEvent = { id: "w", kind: "activity", day: "2026-12-29", time: "18:00", time_prefilled: true, activity: "walking", duration_minutes: 30 };
+  db.saveEvent(ana.id, walk);
+  for (const other of [pill, symptom, stool]) db.saveEvent(ana.id, { ...other, id: "w" });
+  db.saveEvent(ana.id, { ...walk, id: "m" });
+  assert.deepEqual([db.events(ana.id).at(-1), db.events(ana.id)[1]!.kind], [walk, "medication"], "its kind cannot change");
+  db.saveEvent(ana.id, { ...walk, activity: "Jardinage", duration_minutes: null });
+  assert.deepEqual(db.events(ana.id, "2026-12-29"), [{ ...walk, activity: "Jardinage", duration_minutes: null }]);
+  assert.throws(() => db.saveEvent(ana.id, { ...walk, id: "z", duration_minutes: 1000 }), /CHECK/);
 });
 
 test("clearing a meal removes it", () => {
@@ -210,23 +223,23 @@ test("clearing a meal removes it", () => {
   db.saveMeal(ana.id, "2026-12-28", "lunch", { food: "soupe", feeling: 2 });
   assert.notEqual(db.saveMeal(ana.id, "2026-12-28", "lunch", { food: "" }), null);
   assert.equal(db.saveMeal(ana.id, "2026-12-28", "lunch", { feeling: null }), null);
-  assert.deepEqual(db.allMeals(ana.id), []);
+  assert.deepEqual(db.meals(ana.id), []);
 });
 
 test("meals come out in the order they are eaten", () => {
   const { db, ana } = withUsers();
   for (const slot of ["dinner", "lunch", "breakfast"] as const) db.saveMeal(ana.id, "2026-12-28", slot, { food: slot });
   db.saveMeal(ana.id, "2026-12-27", "dinner", { food: "veille" });
-  assert.deepEqual(db.allMeals(ana.id).map((meal) => meal.food), ["veille", "breakfast", "lunch", "dinner"]);
+  assert.deepEqual(db.meals(ana.id).map((meal) => meal.food), ["veille", "breakfast", "lunch", "dinner"]);
 });
 
 test("a user can never read or change the meals of another", () => {
   const { db, ana, bob } = withUsers();
   db.saveMeal(ana.id, "2026-12-28", "dinner", { food: "secret" });
-  assert.deepEqual(db.allMeals(bob.id), []);
+  assert.deepEqual(db.meals(bob.id), []);
   db.saveMeal(bob.id, "2026-12-28", "dinner", { food: "autre" });
   db.saveMeal(bob.id, "2026-12-28", "dinner", { food: "" });
-  assert.deepEqual(db.allMeals(ana.id).map((meal) => meal.food), ["secret"]);
+  assert.deepEqual(db.meals(ana.id).map((meal) => meal.food), ["secret"]);
 });
 
 test("allowed addresses can be added twice and removed", () => {
@@ -247,7 +260,7 @@ test("data is still there after reopening the file", () => {
     first.saveMeal(first.logIn("ana@example.com", "fr").id, "2026-12-28", "lunch", { food: "crêpes" });
     first.close();
     const second = new Database(path);
-    assert.equal(second.allMeals(second.findUser("ana@example.com")!.id)[0]?.food, "crêpes");
+    assert.equal(second.meals(second.findUser("ana@example.com")!.id)[0]?.food, "crêpes");
     second.close();
   } finally {
     rmSync(folder, { recursive: true, force: true });

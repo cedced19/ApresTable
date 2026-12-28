@@ -1,5 +1,5 @@
-import { EXPORT_FORMATS, LANGS, type AllowedEmails, type ExportFormat, type Lang, type SuggestionSettings, type User } from "../shared/api.ts";
-import { localDay, localTime } from "../shared/days.ts";
+import { EXPORT_FORMATS, LANGS, type AllowedEmails, type ExportFormat, type Lang, type Period, type SuggestionSettings, type User } from "../shared/api.ts";
+import { addDays, localDay, localTime } from "../shared/days.ts";
 import { isUsuallySkipped, setUsuallySkipped, wantsReminder, type Habit, type Habits } from "../shared/habits.ts";
 import { SLOTS, type MealSlot } from "../shared/meals.ts";
 import { allow, disallow, getAllowed, getExport } from "./api.ts";
@@ -24,8 +24,53 @@ function statusLine() {
 
 // --- export ---
 
+/** One-tap periods, in days until today. null is everything. */
+const PERIODS = [null, 7, 30, 90];
+
+/** Everything by default. Either end of the period can be left empty. */
+function periodFields() {
+  const today = localDay(new Date());
+  const field = (label: string, hint: string) => {
+    const input = h("input", { type: "date", max: today, "aria-label": label, oninput: () => update() });
+    return { input, element: h("div", {}, h("span", {}, label), h("span", { class: "time-field", "data-hint": hint }, input)) };
+  };
+  const [from, to] = [field(t.periodFrom, t.periodStart), field(t.periodTo, t.periodEnd)];
+  const daysOf = (count: number | null) => (count === null ? ["", ""] : [addDays(today, 1 - count), today]) as [string, string];
+  const buttons = PERIODS.map((count) =>
+    h("button", {
+      type: "button", class: "time", "aria-pressed": "false",
+      onclick: () => {
+        [from.input.value, to.input.value] = daysOf(count);
+        update();
+      },
+    }, count === null ? t.everything : t.lastDays(count)));
+  const update = () => {
+    for (const { input } of [from, to]) input.parentElement!.classList.toggle("set", input.value !== "");
+    buttons.forEach((button, i) => {
+      const [first, last] = daysOf(PERIODS[i]!);
+      button.setAttribute("aria-pressed", String(from.input.value === first && to.input.value === last));
+    });
+  };
+  update();
+  return {
+    element: h(
+      "section", { class: "period" },
+      h("h3", { class: "heading" }, icon("calendar"), t.period),
+      h("div", { class: "times", role: "group", "aria-label": t.period }, ...buttons),
+      h("div", { class: "dates" }, from.element, to.element),
+    ),
+    /** null if a date is half typed, or if the end comes before the start. */
+    value: (): Period | null => {
+      const [first, last] = [from.input.value, to.input.value];
+      if (from.input.validity.badInput || to.input.validity.badInput || (first && last && first > last)) return null;
+      return { from: first || null, to: last || null };
+    },
+  };
+}
+
 export function openExport(store: Store) {
   const { element: status, say } = statusLine();
+  const period = periodFields();
   const buttons = EXPORT_FORMATS.map((format) => {
     const [name, use] = t.exportFormats[format] as [string, string];
     return h(
@@ -37,12 +82,14 @@ export function openExport(store: Store) {
 
   async function run(format: ExportFormat) {
     const now = new Date();
+    const days = period.value();
+    if (!days) return say(t.wrongPeriod, true);
     buttons.forEach((button) => (button.disabled = true));
     say("");
     try {
       await store.flush();
       if (store.hasPending()) say(t.exportUnsent, true);
-      else await deliver(await getExport(format, localDay(now), localTime(now)));
+      else await deliver(await getExport(format, days, localDay(now), localTime(now)));
     } catch (error) {
       say(errorText(error), true);
     } finally {
@@ -50,7 +97,7 @@ export function openExport(store: Store) {
     }
   }
 
-  openPanel(t.export, t.close, icon("close"), h("p", {}, t.exportIntro), h("div", { class: "choices" }, ...buttons), status);
+  openPanel(t.export, t.close, icon("close"), period.element, h("p", {}, t.exportIntro), h("div", { class: "choices" }, ...buttons), status);
 }
 
 /** The share sheet on phones that accept the file, otherwise a download. */

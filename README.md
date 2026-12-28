@@ -8,7 +8,7 @@ After each meal, simply log:
 1. **How you felt** since your last meal: one of five faces, and a detail if you wish.
 2. **What you just ate**, as free text.
 
-Whenever they happen, note your **symptoms** (with an intensity from 1 to 10), **stools** (on the Bristol scale) and **medication** in a few taps. A timeline shows the whole day in order.
+Whenever they happen, note your **symptoms** (with an intensity from 1 to 10), **stools** (on the Bristol scale), **medication** and **physical activity** in a few taps. A timeline shows the whole day in order.
 
 ApresTable keeps data capture dead simple today, while producing **clean, structured, LLM-ready exports** so you can later feed your history into local or cloud Large Language Models to uncover subtle patterns, correlations, and hypotheses over time.
 
@@ -17,7 +17,7 @@ ApresTable keeps data capture dead simple today, while producing **clean, struct
 ## Key Features
 
 - **Feedback-Loop First:** Built around a simple cycle (*last meal → current state → new meal*) rather than obsessive calorie tracking.
-- **LLM-Ready Exports:** Export your chronological log in structured formats (`JSON`, `CSV`, or clean `Markdown`) specifically formatted to be pasted or ingested into LLMs for pattern discovery, summaries, and delayed correlation checks (0–72h windows).
+- **LLM-Ready Exports:** Export your chronological log in structured formats (`JSON`, `CSV`, or clean `Markdown`), for everything or a chosen period, specifically formatted to be pasted or ingested into LLMs for pattern discovery, summaries, and delayed correlation checks (0–72h windows).
 - **Installable PWA:** Works seamlessly on iOS, Android, and desktop. Add it to your home screen for an app-like experience with offline support.
 - **Self-Hosted & Private:** Your health and eating habits belong to you. Data is stored in a SQLite file on your own server, with one private account per person, no ads and no third-party tracking.
 - **Optional Reminders:** A notification at your usual meal times, on the devices you choose, and only if the meal is not noted yet.

@@ -1,13 +1,14 @@
-// The pages to note symptoms, stools and medication, or to correct them.
+// The pages to note symptoms, stools, medication and physical activity, or to correct them.
 
 import { localDay, localTime } from "../shared/days.ts";
 import {
-  INTENSITIES, MAX_MEDICATION_NAME, MAX_SYMPTOM_NAME, newEventId, STOOL_TYPES, SYMPTOMS,
-  type DayEvent, type EventContent, type MedicationEvent, type StoolEvent, type StoolType, type Symptom, type SymptomEvent,
+  ACTIVITIES, INTENSITIES, MAX_ACTIVITY_NAME, MAX_DURATION, MAX_MEDICATION_NAME, MAX_SYMPTOM_NAME, newEventId, STOOL_TYPES, SYMPTOMS,
+  type Activity, type ActivityEvent, type DayEvent, type EventContent, type MedicationEvent, type StoolEvent, type StoolType,
+  type Symptom, type SymptomEvent,
 } from "../shared/events.ts";
 import { MAX_TEXT } from "../shared/meals.ts";
 import { h, openPanel } from "./dom.ts";
-import { t } from "./i18n/index.ts";
+import { formatDuration, t } from "./i18n/index.ts";
 import { icon, type IconName } from "./icons.ts";
 import type { Store } from "./store.ts";
 import { plainText, usualNames } from "./suggestions.ts";
@@ -32,6 +33,18 @@ function isKnown(symptom: string): symptom is Symptom {
 /** The proposed symptom that the user has typed instead of choosing it, if any. */
 function proposed(text: string): Symptom | undefined {
   return SYMPTOMS.find((symptom) => t.symptomNames[symptom].toLowerCase() === text.toLowerCase());
+}
+
+export function activityName(activity: string): string {
+  return isListed(activity) ? t.activityNames[activity] : activity;
+}
+
+export function activityIcon(activity: string): IconName {
+  return isListed(activity) ? `activity-${activity}` : "sport";
+}
+
+function isListed(activity: string): activity is Activity {
+  return ACTIVITIES.includes(activity as Activity);
 }
 
 /** Where the events go, and what is done once they are saved. */
@@ -223,7 +236,7 @@ export function openStools(options: Options<StoolEvent>) {
 
 // --- medication ---
 
-/** How many of those already taken are proposed before typing. */
+/** How many of those already noted are proposed before typing. */
 const MAX_NAMES = 12;
 
 /** Notes what was taken, or corrects the one given. Those already noted are one tap away. */
@@ -284,11 +297,92 @@ export function openMedication(options: Options<MedicationEvent>) {
   const panel = openPanel(
     edited ? t.editMedication : t.medication, t.close, icon("close"),
     h("p", {}, t.whichMedication),
-    names.length > 0 && h("div", { class: "names", role: "group", "aria-label": t.medication }, ...picks),
+    names.length > 0 && h("div", { class: "names medication", role: "group", "aria-label": t.medication }, ...picks),
     input, h("div", { class: "panel-foot" }, time.element, button),
   );
   if (edited) chosen.add(known(edited.medication) ?? edited.medication);
   if (names.length === 0) input.focus();
+  update();
+}
+
+// --- physical activity ---
+
+/** One-tap durations, in minutes. Any other can be typed. */
+const DURATIONS = [15, 30, 45, 60, 90];
+
+/** Notes a physical activity, or corrects the one given. Only the activity is needed. */
+export function openSport(options: Options<ActivityEvent>) {
+  const { store, day, edited } = options;
+  const same = (a: string, b: string) => plainText(a) === plainText(b);
+  // The user's own ones, already noted, are one tap away.
+  const names = usualNames(store.pastActivities().filter(({ name }) => !isListed(name)), day).slice(0, MAX_NAMES);
+  let chosen: string | null = edited?.activity ?? null;
+  const typed = () => input.value.replace(/\s+/g, " ").trim();
+
+  const choose = (activity: string) => {
+    chosen = activity;
+    input.value = "";
+    update();
+  };
+  const picks = ACTIVITIES.map((activity) => pick(activityIcon(activity), t.activityNames[activity], () => choose(activity)));
+  const own = names.map((name) =>
+    h("button", { type: "button", class: "name", "aria-pressed": "false", onclick: () => choose(name) }, icon("check"), h("span", {}, name)));
+  const input = h("input", {
+    type: "text", class: "other", maxlength: MAX_ACTIVITY_NAME, autocomplete: "off", "aria-label": t.otherActivity, placeholder: t.otherActivity,
+    oninput: () => {
+      // Typing one of those above chooses it.
+      const text = typed();
+      chosen = ACTIVITIES.find((each) => same(t.activityNames[each], text)) ?? names.find((name) => same(name, text)) ?? (text || null);
+      update();
+    },
+  });
+
+  const minutes = h("input", {
+    type: "text", inputmode: "numeric", maxlength: String(MAX_DURATION).length, autocomplete: "off", "aria-label": t.durationInMinutes, placeholder: "–",
+    oninput: () => {
+      minutes.value = minutes.value.replace(/\D/g, "");
+      update();
+    },
+  });
+  if (edited?.duration_minutes) minutes.value = String(edited.duration_minutes);
+  const duration = () => Number(minutes.value) || null;
+  const durations = DURATIONS.map((each) =>
+    h("button", {
+      type: "button", class: "time", "aria-pressed": "false",
+      onclick: () => {
+        minutes.value = duration() === each ? "" : String(each); // a second tap clears it
+        update();
+      },
+    }, formatDuration(each)));
+
+  const time = timeField(options, () => update());
+  const button = h("button", {
+    type: "button", class: "main", disabled: true,
+    onclick: () => {
+      panel.close();
+      save(options, time.value(), [{ kind: "activity", activity: chosen!, duration_minutes: duration() }]);
+    },
+  }, t.save);
+  const update = () => {
+    showSave(button, chosen !== null, !time.isSet() && t.chooseTime);
+    picks.forEach((pick, i) => pick.setAttribute("aria-pressed", String(ACTIVITIES[i] === chosen)));
+    own.forEach((pick, i) => pick.setAttribute("aria-pressed", String(names[i] === chosen)));
+    durations.forEach((pick, i) => pick.setAttribute("aria-pressed", String(DURATIONS[i] === duration())));
+  };
+
+  const panel = openPanel(
+    edited ? t.editSport : t.sport, t.close, icon("close"),
+    h("p", {}, t.whichActivity),
+    h("div", { class: "picks sport", role: "group", "aria-label": t.whichActivity }, ...picks),
+    own.length > 0 && h("div", { class: "names sport", role: "group", "aria-label": t.myActivities }, ...own),
+    input,
+    h(
+      "section", { class: "duration" },
+      h("h3", { class: "heading" }, icon("clock"), h("span", { class: "grow" }, t.duration, " ", h("small", {}, t.optional)), minutes, h("span", { class: "unit" }, t.minutes)),
+      h("div", { class: "times", role: "group", "aria-label": t.duration }, ...durations),
+    ),
+    h("div", { class: "panel-foot" }, time.element, button),
+  );
   update();
 }
 

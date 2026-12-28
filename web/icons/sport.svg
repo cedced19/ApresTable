@@ -1,0 +1,6 @@
+<!-- Sport: running shoe -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M2.5 7.2v10.6h19v-2c0-2-1.6-2.9-4-3.6c-2.9-.9-4.7-2.7-5.9-5.7L9.2 7.8C7 8.9 4.6 8.6 2.5 7.2z" />
+  <path d="M2.5 14.6h19" stroke-width="1.7" />
+  <path d="M13 9.7l-1.9 1.2" stroke-width="1.7" />
+</svg>

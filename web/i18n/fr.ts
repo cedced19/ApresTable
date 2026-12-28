@@ -1,5 +1,5 @@
 import type { ErrorCode } from "../../shared/api.ts";
-import type { StoolType, Symptom } from "../../shared/events.ts";
+import type { Activity, StoolType, Symptom } from "../../shared/events.ts";
 import type { Feeling, MealSlot } from "../../shared/meals.ts";
 
 export const fr = {
@@ -60,7 +60,7 @@ export const fr = {
   aroundTime: (time: string) => `vers ${time}`,
   clearTime: "Effacer l'heure",
 
-  // symptoms, stools and medication
+  // symptoms, stools, medication and physical activity
   symptoms: "Symptômes",
   stools: "Selles",
   save: "Enregistrer",
@@ -88,6 +88,19 @@ export const fr = {
   editMedication: "Modifier le médicament",
   whichMedication: "Quel médicament avez-vous pris ?",
   medicationHint: "Nom et dose, ex. Paracétamol 1 g",
+  sport: "Sport",
+  editSport: "Modifier l'activité",
+  whichActivity: "Quelle activité physique ?",
+  activityNames: {
+    walking: "Marche", running: "Course à pied", cycling: "Vélo", swimming: "Natation", strength: "Musculation",
+    yoga: "Yoga, étirements", hiking: "Randonnée", team_sport: "Sport collectif", racket_sport: "Sport de raquette",
+  } satisfies Record<Activity, string>,
+  myActivities: "Mes autres activités",
+  otherActivity: "Autre activité",
+  duration: "Durée",
+  optional: "(facultatif)",
+  minutes: "min",
+  durationInMinutes: "Durée en minutes",
 
   // timeline
   timeline: "Chronologie du jour",
@@ -109,7 +122,15 @@ export const fr = {
 
   // export
   export: "Exporter",
-  exportIntro: "Tout ce que vous avez noté, dans un fichier.",
+  period: "Période",
+  everything: "Tout",
+  lastDays: (days: number) => `${days} jours`,
+  periodFrom: "Du",
+  periodTo: "Au",
+  periodStart: "Le début",
+  periodEnd: "Aujourd'hui",
+  wrongPeriod: "Vérifiez les dates : le début doit venir avant la fin.",
+  exportIntro: "Choisissez le format du fichier.",
   exportFormats: {
     md: ["Markdown", "Pour une IA"],
     csv: ["CSV", "Pour un tableur"],

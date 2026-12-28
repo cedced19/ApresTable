@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, join } from "node:path";
 import {
-  isEmail, isExportFormat, isLang, normalizeEmail, parseSuggestions,
+  exportName, isEmail, isExportFormat, isLang, normalizeEmail, parseSuggestions,
   type AllowedEmails, type ErrorCode, type User,
 } from "../shared/api.ts";
 import { addDays, isDay, isTime } from "../shared/days.ts";
@@ -175,14 +175,17 @@ export function createApp(options: AppOptions) {
         // The user's own date and time.
         const today = url.searchParams.get("today");
         const time = url.searchParams.get("time") ?? "00:00";
+        const period = { from: url.searchParams.get("from"), to: url.searchParams.get("to") };
+        const { from, to } = period;
         if (!isExportFormat(format) || !isDay(today) || !isTime(time)) throw new HttpError("bad_request");
-        const body = exportDiary(
-          format, { meals: db.allMeals(user.id), events: db.allEvents(user.id), habits: user.habits }, user.lang, today, time,
-        );
+        if ((from !== null && !isDay(from)) || (to !== null && !isDay(to)) || (from && to && from > to)) throw new HttpError("bad_request");
+        const days = [from ?? undefined, to ?? undefined] as const;
+        const diary = { meals: db.meals(user.id, ...days), events: db.events(user.id, ...days), habits: user.habits };
+        const body = exportDiary(format, diary, user.lang, today, time, period);
         res.writeHead(200, {
           ...SECURITY_HEADERS,
           "Content-Type": EXPORT_TYPES[format],
-          "Content-Disposition": `attachment; filename="aprestable-${today}.${format}"`,
+          "Content-Disposition": `attachment; filename="${exportName(format, period, today)}"`,
           "Cache-Control": "no-store",
         });
         return res.end(body);

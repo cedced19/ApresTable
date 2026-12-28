@@ -9,7 +9,7 @@ import {
 import { monthView, weekStrip } from "./calendar.ts";
 import { commonFoods, refreshCommonFoods } from "./common-foods.ts";
 import { fill, h } from "./dom.ts";
-import { openMedication, openStools, openSymptoms } from "./events.ts";
+import { openMedication, openSport, openStools, openSymptoms } from "./events.ts";
 import { capitalize, formatDay, formatNumber, lang, shortTime, t } from "./i18n/index.ts";
 import { icon, type IconName } from "./icons.ts";
 import type { Status, Store } from "./store.ts";
@@ -60,6 +60,7 @@ export class DayScreen {
     recordButton("symptoms", t.symptoms, () => openSymptoms(this.#newEvent())),
     recordButton("stool", t.stools, () => openStools(this.#newEvent())),
     recordButton("medication", t.medication, () => openMedication(this.#newEvent())),
+    recordButton("sport", t.sport, () => openSport(this.#newEvent())),
   );
   #status = h("p", { class: "status", role: "status" });
   #timeline = h("section", { class: "timeline" });

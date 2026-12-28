@@ -1,4 +1,4 @@
-import type { ExportFormat, Lang } from "../shared/api.ts";
+import type { ExportFormat, Lang, Period } from "../shared/api.ts";
 import { toDate } from "../shared/days.ts";
 import { chronological, isEvent, type DayEvent, type Entry } from "../shared/events.ts";
 import { isSkipped, usualSkips, type Habits } from "../shared/habits.ts";
@@ -17,7 +17,10 @@ const MEAL_FIELDS = [
 const SYMPTOM_FIELDS = ["day", "time", "time_set_by_user", "symptom", "intensity"] as const;
 const STOOL_FIELDS = ["day", "time", "time_set_by_user", "stool_type", "stool_note"] as const;
 const MEDICATION_FIELDS = ["day", "time", "time_set_by_user", "medication"] as const;
-const FIELDS = [...MEAL_FIELDS, "symptom", "intensity", "stool_type", "stool_note", "medication"] as const;
+const ACTIVITY_FIELDS = ["day", "time", "time_set_by_user", "activity", "duration_minutes"] as const;
+const FIELDS = [
+  ...MEAL_FIELDS, "symptom", "intensity", "stool_type", "stool_note", "medication", "activity", "duration_minutes",
+] as const;
 
 type Field = (typeof FIELDS)[number];
 type Exported = Partial<Record<Field, string | number | boolean | null>>;
@@ -66,15 +69,18 @@ const TEXTS = {
     symptoms: (n: number) => `${n} ${n > 1 ? "symptômes" : "symptôme"}`,
     stools: (n: number) => `${n} ${n > 1 ? "passages aux toilettes" : "passage aux toilettes"}`,
     medications: (n: number) => `${n} ${n > 1 ? "prises de médicament" : "prise de médicament"}`,
+    activities: (n: number) => `${n} ${n > 1 ? "activités physiques" : "activité physique"}`,
     period: (from: string, to: string) => `du ${from} au ${to}`,
     exported: "Exporté le",
+    chosen: ({ from, to }: Period) =>
+      `Période choisie : ${from && to ? `du ${from} au ${to}` : from ? `à partir du ${from}` : `jusqu'au ${to}`}. Ce qui a été noté en dehors n'est pas inclus.`,
     how: "Comment lire ce journal",
     fields: {
       day: "date (AAAA-MM-JJ)",
       slot: "repas : breakfast (petit-déjeuner), lunch (déjeuner) ou dinner (dîner), ou snack. Un jour peut avoir plusieurs snacks",
-      time: "heure du repas, du symptôme, des selles ou de la prise du médicament (HH:MM). Après minuit, un dîner reste rattaché au jour où la soirée a commencé",
+      time: "heure du repas, du symptôme, des selles, de la prise du médicament ou de l'activité physique (HH:MM). Après minuit, un dîner reste rattaché au jour où la soirée a commencé",
       time_set_by_user:
-        "true si la personne a indiqué l'heure elle-même. false si l'heure vient de l'application, donc approximative : l'heure habituelle du repas (celle des réglages, sinon 08:00, 12:00 ou 19:00) ou, pour un snack, un symptôme, des selles ou un médicament, l'heure à laquelle ils ont été notés, ou rien si elle est inconnue",
+        "true si la personne a indiqué l'heure elle-même. false si l'heure vient de l'application, donc approximative : l'heure habituelle du repas (celle des réglages, sinon 08:00, 12:00 ou 19:00) ou, pour un snack, un symptôme, des selles, un médicament ou une activité physique, l'heure à laquelle ils ont été notés, ou rien si elle est inconnue",
       skipped: "true si le repas a été sauté. Il n'a alors pas d'heure",
       skipped_set_by_user:
         "true si la personne a dit elle-même si elle avait sauté ce repas. false sinon : un repas sauté l'est alors d'après ses habitudes, indiquées dans les réglages",
@@ -91,12 +97,16 @@ const TEXTS = {
         "forme des selles sur l'échelle de Bristol : 1 petites boules dures et séparées, 2 saucisse grumeleuse, 3 saucisse craquelée, 4 saucisse lisse, 5 morceaux mous, 6 pâteuse aux bords irréguliers, 7 liquide",
       stool_note: "précision facultative sur les selles",
       medication: "médicament pris, avec les mots de la personne, parfois avec la dose",
+      activity:
+        "activité physique : walking (marche), running (course à pied), cycling (vélo), swimming (natation), strength (musculation), yoga (yoga ou étirements), hiking (randonnée), team_sport (sport collectif), racket_sport (sport de raquette), ou une autre avec les mots de la personne",
+      duration_minutes: "durée de l'activité physique en minutes, vide si elle n'a pas été indiquée",
     },
     notes: [
       "Un repas absent n'a pas été noté. Cela ne veut pas dire qu'il a été sauté : un repas sauté est marqué skipped.",
       "Un ressenti absent n'a pas été renseigné.",
       "Pour un snack, seuls le contenu et l'heure sont demandés.",
-      "L'absence de symptôme, de selles ou de médicament ne veut pas dire qu'il n'y a rien eu, seulement que rien n'a été noté.",
+      "L'absence de symptôme, de selles, de médicament ou d'activité physique ne veut pas dire qu'il n'y a rien eu, seulement que rien n'a été noté.",
+      "L'heure d'une activité physique peut être celle du début ou de la fin : ce n'est pas demandé.",
       "Tout est dans l'ordre chronologique.",
       "sleep_hours est prérempli (8 au petit-déjeuner, 0 aux autres repas) : un 8 peut simplement ne pas avoir été modifié.",
     ],
@@ -109,15 +119,18 @@ const TEXTS = {
     symptoms: (n: number) => `${n} ${n === 1 ? "symptom" : "symptoms"}`,
     stools: (n: number) => `${n} ${n === 1 ? "stool" : "stools"}`,
     medications: (n: number) => `${n} ${n === 1 ? "medication" : "medications"} taken`,
+    activities: (n: number) => `${n} physical ${n === 1 ? "activity" : "activities"}`,
     period: (from: string, to: string) => `from ${from} to ${to}`,
     exported: "Exported on",
+    chosen: ({ from, to }: Period) =>
+      `Chosen period: ${from && to ? `from ${from} to ${to}` : from ? `from ${from} on` : `until ${to}`}. What was noted outside it is not included.`,
     how: "How to read this diary",
     fields: {
       day: "date (YYYY-MM-DD)",
       slot: "meal: breakfast, lunch or dinner, or snack. A day can have several snacks",
-      time: "time of the meal, symptom, stool or medication (HH:MM). After midnight, a dinner still belongs to the day the evening started",
+      time: "time of the meal, symptom, stool, medication or physical activity (HH:MM). After midnight, a dinner still belongs to the day the evening started",
       time_set_by_user:
-        "true if the person entered the time. false if it comes from the app, so an approximation: the usual time of the meal (the one in the settings, otherwise 08:00, 12:00 or 19:00) or, for a snack, a symptom, a stool or a medication, the time at which it was noted, or nothing if unknown",
+        "true if the person entered the time. false if it comes from the app, so an approximation: the usual time of the meal (the one in the settings, otherwise 08:00, 12:00 or 19:00) or, for a snack, a symptom, a stool, a medication or a physical activity, the time at which it was noted, or nothing if unknown",
       skipped: "true if the meal was skipped. It then has no time",
       skipped_set_by_user:
         "true if the person said whether they had skipped this meal. false otherwise: a skipped meal then comes from their habits, given in the settings",
@@ -134,44 +147,51 @@ const TEXTS = {
         "shape of the stool on the Bristol scale: 1 separate hard lumps, 2 lumpy sausage, 3 cracked sausage, 4 smooth sausage, 5 soft pieces, 6 mushy with ragged edges, 7 liquid",
       stool_note: "optional detail about the stool",
       medication: "medication taken, in the person's own words, sometimes with the dose",
+      activity:
+        "physical activity: walking, running, cycling, swimming, strength (weight training), yoga (yoga or stretching), hiking, team_sport, racket_sport, or another one in the person's own words",
+      duration_minutes: "how long the physical activity lasted, in minutes, empty if not given",
     },
     notes: [
       "A missing meal was not noted. It does not mean that the meal was skipped: a skipped meal is marked as skipped.",
       "A missing feeling was not answered.",
       "For a snack, only the food and the time are asked.",
-      "No symptom, stool or medication does not mean that nothing happened, only that nothing was noted.",
+      "No symptom, stool, medication or physical activity does not mean that nothing happened, only that nothing was noted.",
+      "The time of a physical activity can be its start or its end: this is not asked.",
       "Everything is in chronological order.",
       "sleep_hours is prefilled (8 for breakfast, 0 for the other meals): an 8 may simply not have been changed.",
     ],
   },
 } satisfies Record<Lang, unknown>;
 
-/** `today` and `time` are those of the user. */
-export function exportDiary(format: ExportFormat, { meals, events, habits }: Diary, lang: Lang, today: string, time: string): string {
+/** `today` and `time` are those of the user. The diary only holds the days of the period. */
+export function exportDiary(
+  format: ExportFormat, { meals, events, habits }: Diary, lang: Lang, today: string, time: string, period: Period = { from: null, to: null },
+): string {
   const noted = [...meals, ...events];
   const usual = new Set<Entry>(usualSkips(habits, noted, today, time));
   const rows = chronological<Entry>([...noted, ...usual]).map((entry) => toExported({ entry, usual: usual.has(entry) }, habits));
   if (format === "csv") return toCsv(rows);
-  return format === "md" ? toMarkdown(rows, lang, today) : toJson(rows, lang, today);
+  return format === "md" ? toMarkdown(rows, lang, today, period) : toJson(rows, lang, today, period);
 }
 
-function toMarkdown(rows: Exported[], lang: Lang, today: string): string {
+function toMarkdown(rows: Exported[], lang: Lang, today: string, chosen: Period): string {
   const texts = TEXTS[lang];
   const weekday = new Intl.DateTimeFormat(lang, { weekday: "long", timeZone: "UTC" });
   const period = rows.length ? `, ${texts.period(String(rows[0]!.day), String(rows.at(-1)!.day))}` : "";
   const skipped = rows.filter((row) => row.skipped).length;
   const total = (slot: string) => rows.filter((row) => row.slot === slot).length;
-  const others = { snacks: total("snack"), symptoms: total("symptom"), stools: total("stool"), medications: total("medication") };
-  const { snacks, symptoms, stools, medications } = others;
+  const [snacks, symptoms, stools] = [total("snack"), total("symptom"), total("stool")];
+  const [medications, activities] = [total("medication"), total("activity")];
   const count = [
-    texts.count(rows.length - skipped - snacks - symptoms - stools - medications), skipped && texts.skipped(skipped),
+    texts.count(rows.length - skipped - snacks - symptoms - stools - medications - activities), skipped && texts.skipped(skipped),
     snacks && texts.snacks(snacks), symptoms && texts.symptoms(symptoms), stools && texts.stools(stools),
-    medications && texts.medications(medications),
+    medications && texts.medications(medications), activities && texts.activities(activities),
   ].filter(Boolean).join(", ");
   const lines = [
     `# ${texts.title}`,
     "",
     `${count}${period}. ${texts.exported} ${today}.`,
+    ...(chosen.from || chosen.to ? ["", texts.chosen(chosen)] : []),
     "",
     `## ${texts.how}`,
     "",
@@ -214,7 +234,7 @@ function toCsv(exported: Exported[]): string {
   return "\uFEFF" + rows.join("\r\n") + "\r\n";
 }
 
-function toJson(rows: Exported[], lang: Lang, today: string): string {
+function toJson(rows: Exported[], lang: Lang, today: string, period: Period): string {
   const { title, fields, notes } = TEXTS[lang];
   const list = (names: readonly Field[], keep: (slot: Exported["slot"]) => boolean) =>
     rows.filter((row) => keep(row.slot)).map((row) => Object.fromEntries(names.map((name) => [name, row[name]])));
@@ -222,13 +242,15 @@ function toJson(rows: Exported[], lang: Lang, today: string): string {
     format: "aprestable",
     // Version 2 added time and time_set_by_user, 3 added snacks, 4 added symptoms
     // and stools, 5 added time_set_by_user to them, 6 added skipped meals, 7 added
-    // medication.
-    version: 7,
-    title, exported_on: today, fields, notes,
-    meals: list(MEAL_FIELDS, (slot) => !["symptom", "stool", "medication"].includes(String(slot))),
+    // medication, 8 added physical activity
+    // and the chosen period, whose ends are null when there is none.
+    version: 8,
+    title, exported_on: today, period, fields, notes,
+    meals: list(MEAL_FIELDS, (slot) => !["symptom", "stool", "medication", "activity"].includes(String(slot))),
     symptoms: list(SYMPTOM_FIELDS, (slot) => slot === "symptom"),
     stools: list(STOOL_FIELDS, (slot) => slot === "stool"),
     medications: list(MEDICATION_FIELDS, (slot) => slot === "medication"),
+    activities: list(ACTIVITY_FIELDS, (slot) => slot === "activity"),
   };
   return JSON.stringify(diary, null, 2) + "\n";
 }

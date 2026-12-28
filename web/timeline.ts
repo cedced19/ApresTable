@@ -3,8 +3,10 @@ import { chronological, isEvent, type DayEvent, type Entry } from "../shared/eve
 import { isSkipped, usualSkips } from "../shared/habits.ts";
 import { isSnack, SLOTS, USUAL_TIME, type Meal } from "../shared/meals.ts";
 import { fill, h } from "./dom.ts";
-import { intensityLevel, openMedication, openStools, openSymptoms, symptomIcon, symptomName } from "./events.ts";
-import { formatNumber, shortTime, t } from "./i18n/index.ts";
+import {
+  activityIcon, activityName, intensityLevel, openMedication, openSport, openStools, openSymptoms, symptomIcon, symptomName,
+} from "./events.ts";
+import { formatDuration, formatNumber, shortTime, t } from "./i18n/index.ts";
 import { icon, type IconName } from "./icons.ts";
 import type { Store } from "./store.ts";
 
@@ -77,6 +79,14 @@ function describe(event: DayEvent, store: Store): { name: string; icon: IconName
         h("p", { class: "shape" }, t.stoolNames[event.stool_type], icon("edit")),
         event.stool_note !== "" && h("p", { class: "eaten" }, event.stool_note),
       ],
+    };
+  }
+  if (event.kind === "activity") {
+    const { activity, duration_minutes: duration } = event;
+    return {
+      name: activityName(activity), icon: activityIcon(activity),
+      open: () => openSport({ store, day, edited: event }),
+      facts: [h("p", { class: "shape" }, duration === null ? t.sport : formatDuration(duration), icon("edit"))],
     };
   }
   return {

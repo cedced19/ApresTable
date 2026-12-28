@@ -1,4 +1,4 @@
-// Symptoms, stools and medication, with the time at which they happened.
+// Symptoms, stools, medication and physical activity, with the time at which they happened.
 
 import { isDay, isTime } from "./days.ts";
 import { isAfterMidnight, isSnack, isText, USUAL_TIME, type Meal } from "./meals.ts";
@@ -16,6 +16,14 @@ export const MAX_MEDICATION_NAME = 100;
 /** The Bristol stool scale: 1 = separate hard lumps, 7 = liquid. */
 export const STOOL_TYPES = [1, 2, 3, 4, 5, 6, 7] as const;
 export type StoolType = (typeof STOOL_TYPES)[number];
+
+export const ACTIVITIES = [
+  "walking", "running", "cycling", "swimming", "strength", "yoga", "hiking", "team_sport", "racket_sport",
+] as const;
+export type Activity = (typeof ACTIVITIES)[number];
+export const MAX_ACTIVITY_NAME = 60;
+/** In minutes. */
+export const MAX_DURATION = 999;
 
 interface Recorded {
   /** Made by the device, so that sending an event twice records it once. */
@@ -43,9 +51,18 @@ export interface MedicationEvent extends Recorded {
   /** The user's own words, often with the dose. */
   medication: string;
 }
-export type DayEvent = SymptomEvent | StoolEvent | MedicationEvent;
+export interface ActivityEvent extends Recorded {
+  kind: "activity";
+  /** One of ACTIVITIES, or the user's own words. */
+  activity: string;
+  /** null when the user did not say. */
+  duration_minutes: number | null;
+}
+export type DayEvent = SymptomEvent | StoolEvent | MedicationEvent | ActivityEvent;
 /** What is specific to each. */
-export type EventContent = Omit<SymptomEvent, keyof Recorded> | Omit<StoolEvent, keyof Recorded> | Omit<MedicationEvent, keyof Recorded>;
+export type EventContent =
+  | Omit<SymptomEvent, keyof Recorded> | Omit<StoolEvent, keyof Recorded>
+  | Omit<MedicationEvent, keyof Recorded> | Omit<ActivityEvent, keyof Recorded>;
 
 /** Starts with the time, so that events sort in the order they were recorded. */
 export function newEventId(position = 0): string {
@@ -78,6 +95,12 @@ export function parseEvent(id: unknown, value: Record<string, unknown>): DayEven
   if (kind === "medication") {
     const { medication } = content;
     return only("medication") && isName(medication, MAX_MEDICATION_NAME) ? { ...recorded, kind, medication } : null;
+  }
+  if (kind === "activity") {
+    const { activity, duration_minutes: duration } = content;
+    if (!only("activity", "duration_minutes") || !isName(activity, MAX_ACTIVITY_NAME)) return null;
+    if (duration !== null && !(Number.isInteger(duration) && Number(duration) >= 1 && Number(duration) <= MAX_DURATION)) return null;
+    return { ...recorded, kind, activity, duration_minutes: duration as number | null };
   }
   return null;
 }

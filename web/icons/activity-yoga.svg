@@ -1,0 +1,8 @@
+<!-- yoga: someone sitting cross-legged -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <circle cx="12" cy="4.2" r="2.1" fill="currentColor" stroke="none" />
+  <path d="M12 9v6" />
+  <path d="M3.8 14.8h1.7C8 14.2 8 9 12 9s4 5.2 6.5 5.8h1.7" />
+  <path d="M12 15c-1.5 2.2-4.5 2.3-7 4.2c3.5 1.9 8.5 1.2 12-.5" />
+  <path d="M12 15c1.5 2.2 4.5 2.3 7 4.2c-1.5.8-3.2 1.1-5 1.1" />
+</svg>

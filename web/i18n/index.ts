@@ -32,6 +32,13 @@ export function formatNumber(value: number): string {
   return new Intl.NumberFormat(locale()).format(value);
 }
 
+/** In minutes: "45 min", "1 h", "1 h 30". */
+export function formatDuration(minutes: number): string {
+  const [hours, rest] = [Math.floor(minutes / 60), minutes % 60];
+  if (hours === 0) return `${rest} min`;
+  return rest === 0 ? `${hours} h` : `${hours} h ${String(rest).padStart(2, "0")}`;
+}
+
 /** "08:00" as people write it: "8:00". */
 export function shortTime(time: string): string {
   return time.replace(/^0/, "");

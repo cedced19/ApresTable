@@ -1,0 +1,6 @@
+<!-- team sport: ball -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <circle cx="12" cy="12" r="9.3" />
+  <path d="M12 8l3.8 2.8l-1.45 4.45h-4.7L8.2 10.8z" fill="currentColor" stroke-width="1.5" />
+  <path d="M12 8V2.9M15.8 10.8l4.7-1.6M14.35 15.25l3 4M9.65 15.25l-3 4M8.2 10.8L3.5 9.2" stroke-width="1.7" />
+</svg>

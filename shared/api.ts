@@ -10,6 +10,16 @@ export function isLang(value: unknown): value is Lang {
   return LANGS.includes(value as Lang);
 }
 
+/** The days to export. Without a start or an end, everything on that side is included. */
+export interface Period {
+  from: string | null;
+  to: string | null;
+}
+
+export function exportName(format: ExportFormat, { from, to }: Period, today: string): string {
+  return `aprestable-${from ? from + "_" : ""}${to ?? today}.${format}`;
+}
+
 export const EXPORT_FORMATS = ["md", "csv", "json"] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
 

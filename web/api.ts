@@ -1,4 +1,4 @@
-import type { AllowedEmails, ErrorCode, ExportFormat, FoodList, Lang, PushDevice, User } from "../shared/api.ts";
+import { exportName, type AllowedEmails, type ErrorCode, type ExportFormat, type FoodList, type Lang, type Period, type PushDevice, type User } from "../shared/api.ts";
 import type { DayEvent } from "../shared/events.ts";
 import type { Meal, MealPatch, Slot } from "../shared/meals.ts";
 
@@ -100,8 +100,9 @@ export const allow = (email: string) => call<AllowedEmails>("POST", "allowed-ema
 export const disallow = (email: string) =>
   call<AllowedEmails>("DELETE", `allowed-emails/${encodeURIComponent(email)}`);
 
-export async function getExport(format: ExportFormat, today: string, time: string): Promise<File> {
-  const response = await send("GET", `export?format=${format}&today=${today}&time=${time}`);
+export async function getExport(format: ExportFormat, period: Period, today: string, time: string): Promise<File> {
+  const days = Object.entries(period).filter(([, day]) => day !== null).map(([end, day]) => `&${end}=${day}`).join("");
+  const response = await send("GET", `export?format=${format}&today=${today}&time=${time}${days}`);
   if (!response.headers.has("content-disposition")) throw new Unreachable(); // not from our server
   let blob: Blob;
   try {
@@ -109,5 +110,5 @@ export async function getExport(format: ExportFormat, today: string, time: strin
   } catch {
     throw new Unreachable();
   }
-  return new File([blob], `aprestable-${today}.${format}`, { type: blob.type });
+  return new File([blob], exportName(format, period, today), { type: blob.type });
 }

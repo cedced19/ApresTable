@@ -99,13 +99,14 @@ How it is worked out, in `web/suggestions.ts`:
 
 The settings can turn off the suggestions, or only the list.
 
-### Symptoms, stools and medication
+### Symptoms, stools, medication and physical activity
 
-Three buttons under the snack button each open a sub page:
+Four buttons under the snack button each open a sub page:
 
 - **Symptoms:** eleven common ones and a field for another. Several can be chosen at once, and each needs its own intensity from 1 to 10.
 - **Stools:** one of the seven shapes of the Bristol scale, and an optional remark. No photos.
 - **Medication:** its name, with the dose in the same text. Those already noted are one tap away, the most usual first, and several can be chosen at once.
+- **Sport:** nine common activities and a field for any other, which is then one tap away. The duration is optional: 15 min to 1 h 30 in one tap, or any number of minutes.
 
 The time is the current one unless the user sets another. As for a snack, on a past day it starts empty, and it has to be chosen before saving.
 
@@ -203,7 +204,7 @@ server/
 shared/
   meals.ts              types, starting values, validation
   habits.ts             usual hours, reminders wanted, meals usually skipped, nearest meal
-  events.ts             symptoms, stools and medication, chronological order
+  events.ts             symptoms, stools, medication and physical activity, chronological order
   days.ts               days, weeks and months
   api.ts                types shared by the server and the app
 web/
@@ -325,7 +326,7 @@ CREATE TABLE meals (
 ) STRICT, WITHOUT ROWID;
 ```
 
-Symptoms and stools were added in schema version 5, medication in version 9. A row is exactly one of the three:
+Symptoms and stools were added in schema version 5, medication in version 9, physical activity in version 11. A row is exactly one of the four:
 
 ```sql
 CREATE TABLE events (
@@ -339,6 +340,8 @@ CREATE TABLE events (
   stool_type INTEGER CHECK (stool_type BETWEEN 1 AND 7),       -- Bristol scale
   stool_note TEXT,
   medication TEXT,                      -- the user's own words, up to 100 characters (schema version 9)
+  activity   TEXT,                      -- a known one such as 'running', or the user's own words (schema version 11)
+  duration_minutes INTEGER CHECK (duration_minutes BETWEEN 1 AND 999), -- NULL when not given
   created_at TEXT NOT NULL,
   PRIMARY KEY (user_id, id)
 ) STRICT, WITHOUT ROWID;
@@ -380,14 +383,14 @@ Answers keep the domotic-center shape: `{ "ok": true, … }` or `{ "ok": false, 
 | `GET /api/auth/me` | Email, language, habits, suggestions wanted, and whether the user is an administrator |
 | `PATCH /api/me` | `{ lang?, habits?, suggestions? }`: changes one or several of them |
 | `GET /api/foods/:lang?known=…` | The list of common foods, or `null` if `known` is already its version |
-| `GET /api/meals?from=…&to=…` | Meals, symptoms, stools and medication between two dates |
+| `GET /api/meals?from=…&to=…` | Meals and events (symptoms, stools, medication, physical activity) between two dates |
 | `PATCH /api/meals/:day/:slot` | Saves the fields that changed, or removes the meal if everything is back to its starting value |
-| `PUT /api/events/:id` | Records a symptom, a stool or a medication, or corrects it. Its day and kind can't change |
+| `PUT /api/events/:id` | Records a symptom, a stool, a medication or a physical activity, or corrects it. Its day and kind can't change |
 | `DELETE /api/events/:id` | Deletes it |
 | `GET /api/reminders` | The public key that browsers subscribe with |
 | `PUT /api/reminders` | `{ endpoint, p256dh, auth, time_zone, confirm }`: adds or updates this device. With `confirm`, it is only kept if a first notification goes through |
 | `DELETE /api/reminders` | `{ endpoint }`: removes this device |
-| `GET /api/export?format=md\|csv\|json&today=…&time=…` | All of the user's data, dated with the user's own day and time |
+| `GET /api/export?format=md\|csv\|json&today=…&time=…&from=…&to=…` | The user's data, dated with the user's own day and time. `from` and `to` are optional: without them, everything |
 | `GET /api/allowed-emails` | Administrators: the list |
 | `POST /api/allowed-emails` | Administrators: `{ email }`, adds an address |
 | `DELETE /api/allowed-emails/:email` | Administrators: removes an address |
@@ -442,10 +445,10 @@ A notification at the usual hour of a meal, through Web Push. It works with the 
 
 ## 11. Export
 
-The button downloads the whole history. On phones that support it, the share sheet opens instead, so the file can go straight to another app.
+The button downloads the whole history, unless a period is chosen: the last 7, 30 or 90 days in one tap, or any dates. Both ends are included, and either can be left empty. The next export starts again with everything. On phones that support it, the share sheet opens instead, so the file can go straight to another app.
 
 - **Markdown:** a short explanation of the fields and scale, then one section per day. Meant to be pasted into an LLM.
-- **CSV:** one line per meal, symptom or stool, in chronological order, UTF-8 with a marker so Excel shows accents correctly.
+- **CSV:** one line per meal or event, in chronological order, UTF-8 with a marker so Excel shows accents correctly.
 - **JSON:** the same data, with a version number and a description of the fields.
 
 Every format uses the same field names. The Markdown and JSON explanations include two points an LLM would otherwise get wrong:
@@ -457,7 +460,9 @@ Every format also gives a `time` and a `time_set_by_user`. When the user has not
 
 A skipped meal has no time. `skipped_set_by_user` is `true` when the user ticked or unticked the box, and `false` when it comes from the settings.
 
-Symptoms, stools and medication have their own fields: `symptom`, `intensity`, `stool_type`, `stool_note` and `medication`. In Markdown and CSV they are placed among the meals, in JSON they have their own lists.
+Symptoms, stools, medication and physical activity have their own fields: `symptom`, `intensity`, `stool_type`, `stool_note`, `medication`, `activity` and `duration_minutes`. In Markdown and CSV they are placed among the meals, in JSON they have their own lists.
+
+With a chosen period, the Markdown and JSON files say so, as what is missing may only be outside it. The name of every file has both dates.
 
 The CSV has no explanation, since extra lines would break it in a spreadsheet.
 

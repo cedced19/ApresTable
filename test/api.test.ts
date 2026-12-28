@@ -208,6 +208,33 @@ test("symptoms and stools are added, read, deleted, and private", async () => {
   assert.equal((await call("DELETE", "/api/events/x-2", "wrong")).status, 401);
 });
 
+test("an export can be limited to a period", async () => {
+  const token = await logIn(ADMIN);
+  const days = ["2026-08-01", "2026-08-15", "2026-08-31"];
+  for (const day of days) {
+    await call("PATCH", `/api/meals/${day}/lunch`, token, { food: "riz" });
+    await call("PUT", `/api/events/run-${day}`, token, { kind: "activity", day, time: "18:00", time_prefilled: true, activity: "running", duration_minutes: 30 });
+  }
+  const exported = async (query: string) => {
+    const response = await fetch(`${base}/api/export?format=json&today=2026-12-28${query}`, { headers: { Authorization: `Bearer ${token}` } });
+    const { meals, activities } = JSON.parse(await response.text());
+    assert.deepEqual(meals.map((meal: { day: string }) => meal.day), activities.map((activity: { day: string }) => activity.day));
+    return [response.headers.get("content-disposition")!.match(/"(.+)"/)![1], ...meals.map((meal: { day: string }) => meal.day)];
+  };
+  assert.deepEqual(await exported(""), ["aprestable-2026-12-28.json", ...days]);
+  assert.deepEqual(await exported("&from=2026-08-15&to=2026-08-31"), ["aprestable-2026-08-15_2026-08-31.json", days[1], days[2]], "both ends are included");
+  assert.deepEqual(await exported("&from=2026-08-02"), ["aprestable-2026-08-02_2026-12-28.json", days[1], days[2]]);
+  assert.deepEqual(await exported("&to=2026-08-15"), ["aprestable-2026-08-15.json", days[0], days[1]]);
+  assert.deepEqual(await exported("&from=2026-09-01&to=2026-09-01"), ["aprestable-2026-09-01_2026-09-01.json"]);
+  for (const query of ["&from=2026-08-31&to=2026-08-01", "&from=2026-02-30", "&to=", "&to=x"]) {
+    assert.equal((await call("GET", "/api/export?format=json&today=2026-12-28" + query, token)).status, 400, query);
+  }
+  for (const day of days) {
+    await call("PATCH", `/api/meals/${day}/lunch`, token, { food: "" });
+    await call("DELETE", `/api/events/run-${day}`, token);
+  }
+});
+
 test("invalid data is refused", async () => {
   const token = await logIn(ADMIN);
   for (const [path, body] of [
