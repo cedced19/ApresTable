@@ -2,7 +2,7 @@
 
 A small installable web app to note, at each meal, what you eat and how you have felt since the last one. One account per person, French and English, data in SQLite, export ready for an LLM.
 
-Status: plan only, nothing is built yet.
+Status: the icons are drawn, in `web/icons/`. The app itself is not started.
 
 ## 1. Decisions
 
@@ -87,7 +87,10 @@ The calendar combines the two reference apps:
 
 - Main colour is a dark cyan, `#0e7490`, with `#155e75` for emphasis and `#ecfeff` as a pale background. White text on `#0e7490` has a contrast of 5.4:1, above the 4.5:1 accessibility minimum.
 - Faces: `#15803d`, `#4d7c0f`, `#a16207`, `#c2410c`, `#b91c1c`. Each face also has its own expression and a text label, so colour is never the only cue.
-- Icons come from Lucide (free licence), copied into the code as SVG so they work offline. The emojis above are only placeholders.
+- The icons are drawn for this project, one editable SVG file each in `web/icons/`. The emojis above are only placeholders.
+  - Interface icons use a 24 × 24 grid, 2 px lines and `currentColor`, so the app sets their colour. `face-1.svg` to `face-5.svg` match the values of `feeling`.
+  - The build includes these files directly in the app. Editing one is enough to change it on screen, and they work offline.
+  - `app-icon.svg` is the installed app's icon and `favicon.svg` the browser tab's.
 - System fonts, so nothing is loaded from Google.
 - Designed for a phone first, with touch targets of at least 44 px.
 
@@ -144,11 +147,12 @@ server/
 shared/
   meals.ts              types, starting values, validation, nearest meal
 web/
-  index.html  styles.css  manifest.webmanifest  icons
+  index.html  styles.css  manifest.webmanifest
+  icons/                one SVG per icon (done)
   app.ts                startup and navigation
   login.ts  day.ts  calendar.ts  settings.ts
   store.ts              API calls, local copy, pending changes
-  icons.ts
+  icons.ts              loads the SVG files
   i18n/fr.ts  i18n/en.ts  i18n/index.ts
   sw.ts                 becomes /sw.js
 scripts/build.ts
@@ -333,7 +337,7 @@ Each phase ends with something that can be checked. Phases 1 to 7 run on `http:/
 | 4. Meals API | Read, save, clear | Tests pass for valid and invalid data |
 | 5. Screens | Login, day, calendar, settings, allowed addresses, both languages, icons | A meal can be noted in under 15 seconds in a phone-sized browser window, in both languages |
 | 6. Export | Three formats | Accents, line breaks and quotes come out correctly in each one |
-| 7. Installation and offline | Service worker, manifest, app icons, pending changes | With the network cut, the app opens, a meal can be entered, and it reaches the server once back online |
+| 7. Installation and offline | Service worker, manifest, PNG versions of `app-icon.svg` (iPhones don't accept SVG), pending changes | With the network cut, the app opens, a meal can be entered, and it reaches the server once back online |
 | 8. Going live | Server, domain, README | The app is installed on a real phone from `https://aprestable.cedric-jung.eu`, and the phase 5 and 7 checks pass there too |
 
 A real phone has to wait for phase 8: `localhost` only exists on the PC, and installation needs HTTPS.

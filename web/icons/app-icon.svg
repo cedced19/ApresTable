@@ -1,0 +1,23 @@
+<!-- App icon: a smiling plate between a fork and a knife.
+     The background fills the square because phones cut their own shape.
+     Keep the drawing inside a circle of radius 204 around the centre, or it may be cropped. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect id="background" width="512" height="512" fill="#0e7490" />
+  <g id="fork" fill="none" stroke="#ffffff" stroke-width="15" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M80 176v42a22 22 0 0 0 44 0v-42" />
+    <path d="M102 176v160" />
+  </g>
+  <g id="knife" fill="#ffffff" stroke="#ffffff" stroke-width="15" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M412 176c-16 14-24 40-24 72v22h24z" />
+    <path d="M412 176v160" />
+  </g>
+  <g id="plate">
+    <circle cx="256" cy="256" r="108" fill="#ffffff" />
+    <circle cx="256" cy="256" r="85" fill="none" stroke="#a5e4ef" stroke-width="7" />
+  </g>
+  <g id="face">
+    <circle cx="226" cy="238" r="12" fill="#155e75" />
+    <circle cx="286" cy="238" r="12" fill="#155e75" />
+    <path d="M212 274a50 50 0 0 0 88 0" fill="none" stroke="#155e75" stroke-width="15" stroke-linecap="round" />
+  </g>
+</svg>

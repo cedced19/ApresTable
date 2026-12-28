@@ -1,0 +1,6 @@
+<!-- Export as JSON: braces -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M9 4H8a2.5 2.5 0 0 0-2.5 2.5v3L3.5 12l2 2.5v3A2.5 2.5 0 0 0 8 20h1" />
+  <path d="M15 4h1a2.5 2.5 0 0 1 2.5 2.5v3l2 2.5l-2 2.5v3A2.5 2.5 0 0 1 16 20h-1" />
+  <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+</svg>
