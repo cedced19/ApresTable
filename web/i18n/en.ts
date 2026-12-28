@@ -62,8 +62,11 @@ export const en: Messages = {
   symptomNames: {
     bloating: "Bloating", cramps: "Cramps", nausea: "Nausea", heartburn: "Heartburn", abdominal_pain: "Abdominal pain",
     heaviness: "Heavy stomach", burping: "Burping", diarrhea: "Diarrhoea", fatigue: "Fatigue", headache: "Headache",
+    dizziness: "Dizziness",
   },
   otherSymptom: "Other symptom",
+  editSymptom: "Edit the symptom",
+  notedAt: (time) => `Noted at ${time}`,
   intensity: "Intensity from 1 to 10",
   chooseIntensity: "Choose the intensity from 1 to 10",
   intensities: { 1: "Mild", 2: "Moderate", 3: "Strong", 4: "Very strong" },
@@ -80,6 +83,7 @@ export const en: Messages = {
   felt: (feeling) => `${feeling} since the last meal`,
   colon: ": ",
   slept: (value) => `${value} h of sleep`,
+  editEntry: (name) => `Edit: ${name}`,
   deleteEntry: (name) => `Delete: ${name}`,
   confirmDelete: "Delete?",
 

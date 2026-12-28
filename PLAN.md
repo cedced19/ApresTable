@@ -83,10 +83,12 @@ A button under the three meals adds a snack, as many as wanted per day. A snack 
 
 Two buttons under the snack button each open a sub page:
 
-- **Symptoms:** ten common ones and a field for another. Several can be chosen at once, and each needs its own intensity from 1 to 10.
+- **Symptoms:** eleven common ones and a field for another. Several can be chosen at once, and each needs its own intensity from 1 to 10.
 - **Stools:** one of the seven shapes of the Bristol scale, and an optional remark. No photos.
 
-They are recorded with the time at which they are saved. That time can't be chosen or changed, so the buttons only show on today's page. Noted offline, they keep their own time. A mistake can be deleted from the timeline, in two taps because it could not be entered again with its time.
+They are recorded with the time at which they are saved. That time can't be chosen or changed, so the buttons only show on today's page. Noted offline, they keep their own time.
+
+In the timeline, tapping a symptom opens it again to change the symptom or its intensity, on any day. Its time stays the same. Symptoms and stools can also be deleted there, in two taps because they could not be entered again with their time.
 
 ### Timeline of the day
 
@@ -321,7 +323,7 @@ Answers keep the domotic-center shape: `{ "ok": true, … }` or `{ "ok": false, 
 | `PATCH /api/me` | `{ lang }`: changes the language |
 | `GET /api/meals?from=…&to=…` | Meals, symptoms and stools between two dates |
 | `PATCH /api/meals/:day/:slot` | Saves the fields that changed, or removes the meal if everything is back to its starting value |
-| `PUT /api/events/:id` | Records a symptom or a stool. Never changes one that exists |
+| `PUT /api/events/:id` | Records a symptom or a stool. If it exists, only the symptom and its intensity can change |
 | `DELETE /api/events/:id` | Deletes it |
 | `GET /api/export?format=md\|csv\|json&today=…` | All of the user's data, dated with the user's own day |
 | `GET /api/allowed-emails` | Administrators: the list |

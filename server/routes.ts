@@ -138,7 +138,7 @@ export function createApp(options: AppOptions) {
         const user = authorize(req);
         const event = parseEvent(path[1], await readJson(req));
         if (!event) throw new HttpError("bad_request");
-        db.addEvent(user.id, event);
+        db.saveEvent(user.id, event);
         return send(res, {});
       }
       case "DELETE events/*": {

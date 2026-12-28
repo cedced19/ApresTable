@@ -64,7 +64,7 @@ const TEXTS = {
       external_sickness: "true si la personne était malade pour une autre raison que la digestion",
       sleep_hours: "heures de sommeil depuis le repas précédent",
       symptom:
-        "symptôme : bloating (ballonnements), cramps (crampes), nausea (nausées), heartburn (brûlures d'estomac), abdominal_pain (douleurs abdominales), heaviness (lourdeur d'estomac), burping (éructations), diarrhea (diarrhée), fatigue, headache (maux de tête), ou un autre avec les mots de la personne",
+        "symptôme : bloating (ballonnements), cramps (crampes), nausea (nausées), heartburn (brûlures d'estomac), abdominal_pain (douleurs abdominales), heaviness (lourdeur d'estomac), burping (éructations), diarrhea (diarrhée), fatigue, headache (maux de tête), dizziness (vertiges), ou un autre avec les mots de la personne",
       intensity: "intensité du symptôme, de 1 (très léger) à 10 (très fort)",
       stool_type:
         "forme des selles sur l'échelle de Bristol : 1 petites boules dures et séparées, 2 saucisse grumeleuse, 3 saucisse craquelée, 4 saucisse lisse, 5 morceaux mous, 6 pâteuse aux bords irréguliers, 7 liquide",
@@ -101,7 +101,7 @@ const TEXTS = {
       external_sickness: "true if the person was sick for a reason other than digestion",
       sleep_hours: "hours slept since the previous meal",
       symptom:
-        "symptom: bloating, cramps, nausea, heartburn, abdominal_pain, heaviness (heavy stomach), burping, diarrhea, fatigue, headache, or another one in the person's own words",
+        "symptom: bloating, cramps, nausea, heartburn, abdominal_pain, heaviness (heavy stomach), burping, diarrhea, fatigue, headache, dizziness, or another one in the person's own words",
       intensity: "how strong the symptom was, from 1 (very mild) to 10 (very strong)",
       stool_type:
         "shape of the stool on the Bristol scale: 1 separate hard lumps, 2 lumpy sausage, 3 cracked sausage, 4 smooth sausage, 5 soft pieces, 6 mushy with ragged edges, 7 liquid",

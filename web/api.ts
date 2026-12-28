@@ -84,7 +84,7 @@ export const getNoted = (from: string, to: string) =>
   call<{ meals: Meal[]; events: DayEvent[] }>("GET", `meals?from=${from}&to=${to}`);
 export const patchMeal = async (day: string, slot: Slot, patch: MealPatch) =>
   (await call<{ meal: Meal | null }>("PATCH", `meals/${day}/${slot}`, patch)).meal;
-export const addEvent = ({ id, ...event }: DayEvent) => call("PUT", `events/${id}`, event);
+export const saveEvent = ({ id, ...event }: DayEvent) => call("PUT", `events/${id}`, event);
 export const removeEvent = (id: string) => call("DELETE", `events/${id}`);
 
 export const getAllowed = () => call<AllowedEmails>("GET", "allowed-emails");

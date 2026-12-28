@@ -1,0 +1,10 @@
+<!-- dizziness: arrows turning around a head -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <circle cx="12" cy="12" r="4.8" />
+  <circle cx="10.2" cy="11.7" r="1" fill="currentColor" stroke="none" />
+  <circle cx="13.8" cy="11.7" r="1" fill="currentColor" stroke="none" />
+  <path d="M2.7 10.4A9.4 9.4 0 0 1 14.6 3" />
+  <path d="M13 1.2L15.2 3.2L12.6 4.7" stroke-width="1.7" />
+  <path d="M21.3 13.6A9.4 9.4 0 0 1 9.4 21" />
+  <path d="M11 22.8L8.8 20.8L11.4 19.3" stroke-width="1.7" />
+</svg>

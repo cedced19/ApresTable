@@ -10,6 +10,7 @@ import chevronRight from "./icons/chevron-right.svg";
 import clock from "./icons/clock.svg";
 import close from "./icons/close.svg";
 import dinner from "./icons/dinner.svg";
+import edit from "./icons/edit.svg";
 import exportCsv from "./icons/export-csv.svg";
 import exportJson from "./icons/export-json.svg";
 import exportMarkdown from "./icons/export-markdown.svg";
@@ -48,6 +49,7 @@ import symptomBloating from "./icons/symptom-bloating.svg";
 import symptomBurping from "./icons/symptom-burping.svg";
 import symptomCramps from "./icons/symptom-cramps.svg";
 import symptomDiarrhea from "./icons/symptom-diarrhea.svg";
+import symptomDizziness from "./icons/symptom-dizziness.svg";
 import symptomFatigue from "./icons/symptom-fatigue.svg";
 import symptomHeadache from "./icons/symptom-headache.svg";
 import symptomHeartburn from "./icons/symptom-heartburn.svg";
@@ -58,7 +60,7 @@ import timeline from "./icons/timeline.svg";
 import trash from "./icons/trash.svg";
 
 const SOURCES = {
-  breakfast, calendar, check, chevronDown, chevronLeft, chevronRight, clock, close, dinner, export: exportIcon, exportCsv,
+  breakfast, calendar, check, chevronDown, chevronLeft, chevronRight, clock, close, dinner, edit, export: exportIcon, exportCsv,
   exportJson, exportMarkdown, face1, face2, face3, face4, face5, feeling, food, language, lock, logout, lunch, mail,
   minus, people, plus, reload, savedOnPhone, settings, sickness, sleep, snack, stool,
   symptoms, timeline, trash,
@@ -75,6 +77,7 @@ const SOURCES = {
   "symptom-burping": symptomBurping,
   "symptom-cramps": symptomCramps,
   "symptom-diarrhea": symptomDiarrhea,
+  "symptom-dizziness": symptomDizziness,
   "symptom-fatigue": symptomFatigue,
   "symptom-headache": symptomHeadache,
   "symptom-heartburn": symptomHeartburn,

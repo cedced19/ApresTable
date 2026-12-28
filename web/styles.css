@@ -218,7 +218,13 @@ textarea:focus, input:focus { outline: none; border-color: var(--main); box-shad
 .fact.feeling-3 .icon { color: var(--feeling-3); }
 .fact.feeling-2 .icon { color: var(--feeling-2); }
 .fact.feeling-1 .icon { color: var(--feeling-1); }
-.entry .grow > .intensity { justify-self: start; padding: 1px 10px; border-radius: 11px; background: var(--level); color: var(--white); font-size: 13px; font-weight: 650; }
+.entry.symptom .grow { position: relative; }
+.edit { font-weight: inherit; text-align: left; }
+.edit::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+.edit:focus-visible { outline: none; }
+.edit:focus-visible::after { outline: 3px solid var(--white); }
+.entry .grow > .intensity { display: flex; align-items: center; gap: 6px; justify-self: start; padding: 1px 10px; border-radius: 11px; background: var(--level); color: var(--white); font-size: 13px; font-weight: 650; }
+.intensity .icon { width: 14px; height: 14px; stroke-width: 2.5; }
 [data-level="1"] { --level: var(--feeling-4); }
 [data-level="2"] { --level: var(--feeling-3); }
 [data-level="3"] { --level: var(--feeling-2); }

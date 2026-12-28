@@ -65,9 +65,11 @@ export const fr = {
   symptomNames: {
     bloating: "Ballonnements", cramps: "Crampes", nausea: "Nausées", heartburn: "Brûlures d'estomac",
     abdominal_pain: "Douleurs abdominales", heaviness: "Lourdeur d'estomac", burping: "Éructations", diarrhea: "Diarrhée",
-    fatigue: "Fatigue", headache: "Maux de tête",
+    fatigue: "Fatigue", headache: "Maux de tête", dizziness: "Vertiges",
   } satisfies Record<Symptom, string>,
   otherSymptom: "Autre symptôme",
+  editSymptom: "Modifier le symptôme",
+  notedAt: (time: string) => `Noté à ${time}`,
   intensity: "Intensité de 1 à 10",
   chooseIntensity: "Choisissez l'intensité de 1 à 10",
   intensities: { 1: "Léger", 2: "Moyen", 3: "Fort", 4: "Très fort" },
@@ -84,6 +86,7 @@ export const fr = {
   felt: (feeling: string) => `${feeling} depuis le dernier repas`,
   colon: " : ",
   slept: (value: string) => `${value} h de sommeil`,
+  editEntry: (name: string) => `Modifier : ${name}`,
   deleteEntry: (name: string) => `Supprimer : ${name}`,
   confirmDelete: "Supprimer ?",
 

@@ -152,8 +152,12 @@ test("symptoms and stools are added, read, deleted, and private", async () => {
   const range = "/api/meals?from=2026-10-05&to=2026-10-05";
   const symptom = { kind: "symptom", day: "2026-10-05", time: "14:10", symptom: "nausea", intensity: 7 };
   assert.equal((await call("PUT", "/api/events/x-1", admin, symptom)).status, 200);
-  assert.equal((await call("PUT", "/api/events/x-1", admin, { ...symptom, intensity: 2 })).status, 200, "sent twice");
+  assert.equal((await call("PUT", "/api/events/x-1", admin, symptom)).status, 200, "sent twice");
   assert.deepEqual((await call("GET", range, admin)).data.events, [{ id: "x-1", ...symptom }]);
+  assert.equal((await call("PUT", "/api/events/x-1", admin, { ...symptom, intensity: 2 })).status, 200);
+  assert.equal((await call("PUT", "/api/events/x-1", other, { ...symptom, intensity: 9 })).status, 200, "their own, with the same id");
+  assert.deepEqual((await call("GET", range, admin)).data.events, [{ id: "x-1", ...symptom, intensity: 2 }]);
+  assert.equal((await call("DELETE", "/api/events/x-1", other)).status, 200);
   assert.deepEqual((await call("GET", range, other)).data.events, []);
   assert.equal((await call("DELETE", "/api/events/x-1", other)).status, 200);
   assert.equal((await call("GET", range, admin)).data.events.length, 1, "someone else cannot delete it");

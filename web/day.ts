@@ -54,7 +54,7 @@ export class DayScreen {
   /** Only for today: symptoms and stools are recorded with the current time. */
   #record = h(
     "div", { class: "record" },
-    recordButton("symptoms", t.symptoms, () => openSymptoms(this.#store, () => this.#showTimeline())),
+    recordButton("symptoms", t.symptoms, () => openSymptoms(this.#store, { onSaved: () => this.#showTimeline() })),
     recordButton("stool", t.stools, () => openStools(this.#store, () => this.#showTimeline())),
   );
   #status = h("p", { class: "status", role: "status" });

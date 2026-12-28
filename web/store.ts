@@ -5,7 +5,7 @@
 import { addDays, monthGrid } from "../shared/days.ts";
 import type { DayEvent } from "../shared/events.ts";
 import { emptyMeal, isEmpty, isSnack, type Meal, type MealContent, type MealPatch, type Slot, type SnackSlot } from "../shared/meals.ts";
-import { addEvent, ApiError, getNoted, patchMeal, removeEvent, Unreachable } from "./api.ts";
+import { ApiError, getNoted, patchMeal, removeEvent, saveEvent, Unreachable } from "./api.ts";
 
 const SEND_DELAY = 600;
 const RETRY_DELAY = 20_000;
@@ -18,7 +18,7 @@ interface Stored {
   pending: Record<Key, MealPatch>;
   /** Symptoms and stools, by id. */
   events: Record<string, DayEvent>;
-  /** Those to add, and null for those to delete. */
+  /** Those to save, and null for those to delete. */
   pendingEvents: Record<string, DayEvent | null>;
   /** Months already received at least once. */
   months: string[];
@@ -118,7 +118,8 @@ export class Store {
     return [...received, ...Object.values(pending).filter((event) => event?.day === day)] as DayEvent[];
   }
 
-  addEvents(events: DayEvent[]) {
+  /** Records new ones, or corrects one that has the same id. */
+  saveEvents(events: DayEvent[]) {
     this.#changeEvents(Object.fromEntries(events.map((event) => [event.id, event])));
   }
 
@@ -173,7 +174,7 @@ export class Store {
           this.#received(key as Key, patch, await patchMeal(day, slot, patch));
         } else {
           const event = this.#read("pendingEvents")[key]!;
-          await (event === null ? removeEvent(key) : addEvent(event));
+          await (event === null ? removeEvent(key) : saveEvent(event));
           this.#eventReceived(key, event);
         }
         sent = true;
@@ -215,9 +216,9 @@ export class Store {
     else delete events[id];
     this.#write("events", events);
 
-    // An event deleted while it was being sent still has to be deleted there.
+    // An event changed or deleted while it was being sent has to be sent again.
     const pending = this.#read("pendingEvents");
-    if ((pending[id] === null) === (event === null)) delete pending[id];
+    if (JSON.stringify(pending[id]) === JSON.stringify(event)) delete pending[id];
     this.#write("pendingEvents", pending);
     this.#changes.set(id, ++this.#clock);
   }

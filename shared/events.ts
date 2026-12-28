@@ -1,11 +1,12 @@
-// Symptoms and stools. They are recorded with the time at which they are noted
-// and never change afterwards: they can only be deleted.
+// Symptoms and stools. They are recorded with the time at which they are noted,
+// which never changes. A symptom can be corrected afterwards, and both deleted.
 
 import { isDay, isTime } from "./days.ts";
 import { isSnack, isText, USUAL_TIME, type Meal } from "./meals.ts";
 
 export const SYMPTOMS = [
   "bloating", "cramps", "nausea", "heartburn", "abdominal_pain", "heaviness", "burping", "diarrhea", "fatigue", "headache",
+  "dizziness",
 ] as const;
 export type Symptom = (typeof SYMPTOMS)[number];
 

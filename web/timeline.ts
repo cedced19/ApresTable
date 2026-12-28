@@ -1,7 +1,7 @@
 import { chronological, isEvent, type DayEvent, type Entry } from "../shared/events.ts";
 import { isSnack, SLOTS, USUAL_TIME, type Meal } from "../shared/meals.ts";
 import { fill, h } from "./dom.ts";
-import { intensityLevel, symptomIcon, symptomName } from "./events.ts";
+import { intensityLevel, openSymptoms, symptomIcon, symptomName } from "./events.ts";
 import { formatNumber, shortTime, t } from "./i18n/index.ts";
 import { icon, type IconName } from "./icons.ts";
 import type { Store } from "./store.ts";
@@ -51,9 +51,13 @@ function eventItem(event: DayEvent, store: Store) {
   const name = symptom ? symptomName(event.symptom) : t.stools;
   const element = item(
     event.kind, shortTime(event.time), symptom ? symptomIcon(event.symptom) : `stool-${event.stool_type}`,
-    h("h3", {}, name),
+    // A tap anywhere on a symptom opens it, the pencil shows that it can be changed.
+    h("h3", {}, symptom
+      ? h("button", { type: "button", class: "edit", "data-key": event.id, "aria-label": t.editEntry(name), onclick: () => openSymptoms(store, { edited: event }) }, name)
+      : name),
     symptom
-      ? h("p", { class: "intensity", "data-level": intensityLevel(event.intensity) }, `${event.intensity}/10 · ${t.intensities[intensityLevel(event.intensity)]}`)
+      ? h("p", { class: "intensity", "data-level": intensityLevel(event.intensity) },
+          `${event.intensity}/10 · ${t.intensities[intensityLevel(event.intensity)]}`, icon("edit"))
       : h("p", {}, t.stoolNames[event.stool_type]),
     !symptom && event.stool_note !== "" && h("p", { class: "eaten" }, event.stool_note),
   );

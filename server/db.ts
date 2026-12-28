@@ -223,14 +223,16 @@ export class Database {
     return this.events(userId, "0000-00-00", "9999-99-99");
   }
 
-  /** An event that is already recorded stays as it is. */
-  addEvent(userId: number, event: DayEvent) {
+  /** Records an event, or corrects a symptom. Its day and time stay as they were. */
+  saveEvent(userId: number, event: DayEvent) {
     const [symptom, intensity, stoolType, stoolNote] =
       event.kind === "symptom" ? [event.symptom, event.intensity, null, null] : [null, null, event.stool_type, event.stool_note];
     this.#db
       .prepare(
         `INSERT INTO events (user_id, id, day, time, symptom, intensity, stool_type, stool_note, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, id) DO NOTHING`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (user_id, id) DO UPDATE SET symptom = excluded.symptom, intensity = excluded.intensity
+         WHERE symptom IS NOT NULL AND excluded.symptom IS NOT NULL`,
       )
       .run(userId, event.id, event.day, event.time, symptom, intensity, stoolType, stoolNote, new Date().toISOString());
   }
